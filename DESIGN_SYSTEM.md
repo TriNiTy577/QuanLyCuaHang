@@ -88,17 +88,17 @@
 ```
 
 ### 2.3 Layer 3: Component Tokens (Tùy biến thành phần)
-Được cấu hình trực tiếp qua `tailwind.config.js` mở rộng:
+Được cấu hình trực tiếp qua `tailwind.config.js` mở rộng (đồng bộ hoàn toàn với Primitive Tokens):
 ```javascript
 // tailwind.config.js snippet
 module.exports = {
   theme: {
     extend: {
       colors: {
-        primary:   { 500: '#2563EB', 600: '#1D4ED8', 700: '#1E40AF' },
-        success:   { 500: '#16A34A', 600: '#15803D' },
-        warning:   { 500: '#F59E0B', 600: '#D97706' },
-        danger:    { 500: '#DC2626', 600: '#B91C1C' },
+        primary:   { 500: '#3B82F6', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF' },
+        success:   { 50: '#F0FDF4', 500: '#16A34A', 600: '#16A34A', 700: '#15803D' },
+        warning:   { 50: '#FFFBEB', 500: '#F59E0B', 600: '#D97706' },
+        danger:    { 50: '#FEF2F2', 500: '#DC2626', 600: '#DC2626', 700: '#B91C1C' },
         surface:   { 50: '#F9FAFB', 100: '#F3F4F6', 200: '#E5E7EB' },
       },
       fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
