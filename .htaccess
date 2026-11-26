@@ -1,0 +1,12 @@
+RewriteEngine On
+
+# Chuy?n m?i y?u c?u /api/v1/* v?o PHP Front Controller
+RewriteRule ^api/v1(/.*)?$ backend/public/index.php [QSA,L]
+
+# Ph?c v? tr?c ti?p t?p t?nh n?u t?n t?i
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# C?c ???ng d?n SPA c?n l?i tr? v? index.html
+RewriteRule ^ index.html [L]
