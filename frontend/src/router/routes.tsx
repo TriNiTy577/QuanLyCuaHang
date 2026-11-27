@@ -1,6 +1,5 @@
 import { createBrowserRouter } from 'react-router';
 import { MainLayout } from '@/layouts/MainLayout';
-import { POSLayout } from '@/layouts/POSLayout';
 import { ProtectedRoute } from '@/router/ProtectedRoute';
 import { ForbiddenPage } from '@/pages/auth/ForbiddenPage';
 
@@ -62,14 +61,17 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  // CASHIER + OWNER routes - POS access
+  // CASHIER + OWNER routes - POS access (using MainLayout)
   {
     element: <ProtectedRoute allowedRoles={['CASHIER', 'OWNER']} notAllowedComponent={<ForbiddenPage allowedRoles={['CASHIER', 'OWNER']} />} />,
     children: [
-      { element: <POSLayout />, children: [
-        { path: '/pos', element: <POSScreenPage /> },
-        { path: '/pos/order/:id', element: <OrderDetailPage /> },
-      ]},
+      {
+        element: <MainLayout />,
+        children: [
+          { path: '/pos', element: <POSScreenPage /> },
+          { path: '/pos/order/:id', element: <OrderDetailPage /> },
+        ],
+      },
     ],
   },
   // CASHIER + OWNER routes - Shifts access

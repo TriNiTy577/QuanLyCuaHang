@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
 import { cn } from '@/utils/cn';
-import { LayoutDashboardIcon, UsersIcon, PackageIcon, ShoppingCartIcon, FileTextIcon, SettingsIcon, LogOutIcon, MenuIcon, XIcon, ChevronDownIcon, BoxIcon } from 'lucide-react';
+import { LayoutDashboardIcon, UsersIcon, PackageIcon, ShoppingCartIcon, FileTextIcon, SettingsIcon, LogOutIcon, MenuIcon, XIcon, ChevronDownIcon, BoxIcon, CreditCardIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Avatar, AvatarFallback } from '@/components/ui/Avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
@@ -14,6 +14,7 @@ const navigation = [
   { name: 'Người dùng', href: '/users', icon: UsersIcon, roles: ['OWNER'] as Role[] },
   { name: 'Danh mục', href: '/categories', icon: PackageIcon, roles: ['OWNER'] as Role[] },
   { name: 'Sản phẩm', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] as Role[] },
+  { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['OWNER', 'CASHIER'] as Role[] },
   { name: 'Nhập kho', href: '/goods-receipts', icon: ShoppingCartIcon, roles: ['OWNER', 'WAREHOUSE'] as Role[] },
   { name: 'Tồn kho', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] as Role[] },
   { name: 'Ca làm việc', href: '/shifts', icon: FileTextIcon, roles: ['OWNER', 'CASHIER'] as Role[] },

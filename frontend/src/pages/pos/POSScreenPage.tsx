@@ -1,38 +1,51 @@
+import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
-import { SearchIcon, BarcodeIcon, CreditCardIcon, BanknoteIcon, PlusIcon, Trash2Icon, MinusIcon, CheckIcon, ShoppingCartIcon } from 'lucide-react';
+import { SearchIcon, BarcodeIcon, CreditCardIcon, BanknoteIcon, PlusIcon, Trash2Icon, MinusIcon, CheckIcon, ShoppingCartIcon, GridIcon, XIcon } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 
 export const POSScreenPage = () => {
+  const [sidePanelOpen, setSidePanelOpen] = useState(false);
+
   return (
-    <div className="h-screen flex flex-col">
-      {/* Header */}
-      <div className="bg-surface-100 border-b border-surface-200 px-4 py-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <h1 className="text-xl font-bold text-surface-900">Điểm bán hàng (POS)</h1>
-            <Badge variant="outline" className="text-sm">Ca đang mở</Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-surface-600">Thu ngân: —</span>
-            <Button variant="outline" size="sm">
-              <BanknoteIcon className="h-4 w-4 mr-1" />
-              Đóng ca
-            </Button>
-          </div>
+    <div className="flex flex-col h-full">
+      {/* POS Header inside content area */}
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <h1 className="text-xl font-bold text-surface-900">Điểm bán hàng (POS)</h1>
+          <Badge variant="outline" className="text-sm">Ca đang mở</Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-surface-600 hidden sm:inline">Thu ngân: —</span>
+          <Button variant="outline" size="sm">
+            <BanknoteIcon className="h-4 w-4 mr-1" />
+            <span className="hidden sm:inline">Đóng ca</span>
+          </Button>
         </div>
       </div>
 
-      {/* Main Content */}
+      {/* Mobile side panel toggle */}
+      <div className="lg:hidden mb-4">
+        <Button
+          variant="outline"
+          className="w-full justify-start"
+          onClick={() => setSidePanelOpen(!sidePanelOpen)}
+        >
+          <GridIcon className="h-4 w-4 mr-2" />
+          {sidePanelOpen ? 'Ẩn thao tác nhanh' : 'Hiện thao tác nhanh'}
+        </Button>
+      </div>
+
+      {/* Main Content - 2 column layout adapted for MainLayout */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Panel - Product Search & Cart */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Barcode Scanner Input */}
-          <div className="p-4 border-b border-surface-200 bg-surface-50">
+          <div className="mb-4 p-4 border border-surface-200 bg-surface-50 rounded-lg">
             <Label htmlFor="barcodeInput" className="sr-only">Quét mã vạch</Label>
             <div className="relative">
               <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
@@ -47,7 +60,7 @@ export const POSScreenPage = () => {
           </div>
 
           {/* Cart Table */}
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="flex-1 overflow-y-auto">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between">
@@ -84,7 +97,7 @@ export const POSScreenPage = () => {
           </div>
 
           {/* Payment Summary */}
-          <div className="border-t border-surface-200 p-4 bg-surface-50">
+          <div className="mt-4 border-t border-surface-200 pt-4 bg-surface-50 rounded-lg">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-1 md:col-span-2">
                 <p className="text-sm text-surface-500">Tạm tính</p>
@@ -108,8 +121,25 @@ export const POSScreenPage = () => {
           </div>
         </div>
 
-        {/* Right Panel - Quick Actions / Categories */}
-        <div className="w-80 border-l border-surface-200 bg-surface-50 overflow-y-auto hidden lg:block">
+        {/* Right Panel - Quick Actions / Categories (collapsible on mobile) */}
+        <div
+          className={`
+            w-80 border-l border-surface-200 bg-surface-50 overflow-y-auto hidden lg:block
+            fixed lg:static inset-y-0 right-0 z-40 transform transition-transform duration-200
+            ${sidePanelOpen ? 'translate-x-0' : 'translate-x-full'}
+          `}
+          aria-label="Quick actions panel"
+        >
+          {/* Mobile close button */}
+          <div className="lg:hidden p-2 flex justify-end">
+            <button
+              onClick={() => setSidePanelOpen(false)}
+              className="p-2 rounded-md hover:bg-surface-200"
+              aria-label="Close panel"
+            >
+              <XIcon className="h-5 w-5" />
+            </button>
+          </div>
           <div className="p-4">
             <h3 className="font-semibold text-surface-900 mb-3">Thao tác nhanh</h3>
             <div className="space-y-2">
