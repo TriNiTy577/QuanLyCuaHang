@@ -1,6 +1,6 @@
 # CLAUDE.md — TapHoa Frontend Development Guide
 
-> **QUAN TRỌNG:** Khi phát triển Frontend, **CHỈ ĐỌC FILE NÀY VÀ THƯ MỤC `frontend/`**. Không tự ý đọc lại `backend/` trừ khi thực sự cần thiết phải tham chiếu (ví dụ: debug lỗi API, xác nhận contract).
+> **QUAN TRỌNG:** Khi phát triển Frontend, **CHỈ ĐỌC FILE NÀY VÀ THƯ MỤC `frontend/`**. Không tự ý đọc lại `backend/` trừ khi thực sự cần thiết phải tham chiếu (ví dụ: debug lỗi API, xác nhận contract).Tuyệt đối không tự code tính năng của các phase sau nếu chưa được yêu cầu. Khi chạy lệnh shell trên Windows/Bash, luôn dùng dấu `/` cho đường dẫn (ví dụ `/c/Users/...`) và kiểm tra thư mục tồn tại trước.
 
 ---
 
