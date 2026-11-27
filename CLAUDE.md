@@ -2,7 +2,11 @@
 
 > **QUAN TRỌNG:** Khi phát triển Frontend, **CHỈ ĐỌC FILE NÀY VÀ THƯ MỤC `frontend/`**. Không tự ý đọc lại `backend/` trừ khi thực sự cần thiết phải tham chiếu (ví dụ: debug lỗi API, xác nhận contract).Tuyệt đối không tự code tính năng của các phase sau nếu chưa được yêu cầu. Khi chạy lệnh shell trên Windows/Bash, luôn dùng dấu `/` cho đường dẫn (ví dụ `/c/Users/...`) và kiểm tra thư mục tồn tại trước.
 
----
+# Project Rules (TapHoa Frontend)
+- Làm việc nghiêm ngặt theo từng Phase được giao; tuyệt đối không tự ý code trước tính năng/page của các phase sau.
+- Các trang chưa tới phase chỉ dùng placeholder tối giản nếu cần cho routing.
+- Khi chạy lệnh Bash trên Windows, luôn dùng dấu `/` cho đường dẫn (ví dụ `/c/Users/...`) và kiểm tra `pwd` trước.
+- Kết thúc mỗi phase phải chạy `tsc --noEmit` và `npm run lint`, sau đó dừng lại chờ xác nhận trước khi sang phase tiếp theo.
 
 ## 1. Cấu trúc thư mục (Folder Structure)
 
