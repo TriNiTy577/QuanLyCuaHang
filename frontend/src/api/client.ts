@@ -24,13 +24,25 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<{ code: string; message: string; details?: unknown }>) => {
+    // Extract error code from response for better error handling
+    const errorCode = error.response?.data?.code;
+    const errorMessage = error.response?.data?.message;
+
+    // Create a new error with the backend error code and message
+    const enhancedError = new Error(errorMessage ?? error.message) as Error & {
+      code?: string;
+      response?: AxiosError['response'];
+    };
+    enhancedError.code = errorCode;
+    enhancedError.response = error.response;
+
     if (error.response?.status === 401) {
       // Unauthorized - redirect to login
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
     }
-    return Promise.reject(error);
+    return Promise.reject(enhancedError);
   }
 );
 

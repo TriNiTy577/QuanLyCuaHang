@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { User, Role } from '@/types/enums';
+import type { User, Role } from '@/types/api';
 
 interface AuthState {
   user: User | null;

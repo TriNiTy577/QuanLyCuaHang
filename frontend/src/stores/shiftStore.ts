@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Shift } from '@/types/enums';
+import type { Shift } from '@/types/api';
 
 interface ShiftState {
   currentShift: Shift | null;

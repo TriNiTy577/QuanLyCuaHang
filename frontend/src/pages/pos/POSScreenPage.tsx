@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
-import { SearchIcon, BarcodeIcon, CreditCardIcon, CashIcon, PlusIcon, Trash2Icon, MinusIcon, CheckIcon } from 'lucide-react';
+import { SearchIcon, BarcodeIcon, CreditCardIcon, BanknoteIcon, PlusIcon, Trash2Icon, MinusIcon, CheckIcon, ShoppingCartIcon } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 
 export const POSScreenPage = () => {
@@ -20,7 +20,7 @@ export const POSScreenPage = () => {
           <div className="flex items-center gap-2">
             <span className="text-sm text-surface-600">Thu ngân: —</span>
             <Button variant="outline" size="sm">
-              <CashIcon className="h-4 w-4 mr-1" />
+              <BanknoteIcon className="h-4 w-4 mr-1" />
               Đóng ca
             </Button>
           </div>
@@ -97,7 +97,7 @@ export const POSScreenPage = () => {
             </div>
             <div className="mt-4 flex gap-2">
               <Button variant="outline" className="flex-1" size="lg">
-                <CashIcon className="h-5 w-5 mr-2" />
+                <BanknoteIcon className="h-5 w-5 mr-2" />
                 Tiền mặt (F9)
               </Button>
               <Button variant="outline" className="flex-1" size="lg">
@@ -149,6 +149,3 @@ export const POSScreenPage = () => {
     </div>
   );
 };
-
-// Need to import ShoppingCartIcon
-import { ShoppingCartIcon } from 'lucide-react';

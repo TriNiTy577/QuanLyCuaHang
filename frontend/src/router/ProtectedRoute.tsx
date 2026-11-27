@@ -4,9 +4,10 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 interface ProtectedRouteProps {
   allowedRoles?: string[];
+  notAllowedComponent?: React.ReactNode;
 }
 
-export const ProtectedRoute = ({ allowedRoles }: ProtectedRouteProps) => {
+export const ProtectedRoute = ({ allowedRoles, notAllowedComponent }: ProtectedRouteProps) => {
   const { user, isAuthenticated, isLoading } = useAuthStore();
   const location = useLocation();
 
@@ -28,8 +29,12 @@ export const ProtectedRoute = ({ allowedRoles }: ProtectedRouteProps) => {
   }
 
   if (allowedRoles && allowedRoles.length > 0) {
-    const hasAccess = user?.roles.some((role) => allowedRoles.includes(role));
+    const hasAccess = user?.roles.some((role: string) => allowedRoles.includes(role));
     if (!hasAccess) {
+      // Nếu có component không được phép, hiển thị nó; nếu không, redirect đến dashboard
+      if (notAllowedComponent) {
+        return notAllowedComponent;
+      }
       return <Navigate to="/dashboard" replace />;
     }
   }

@@ -122,6 +122,12 @@ const ToastAction = React.forwardRef<
 ));
 ToastAction.displayName = ToastPrimitive.Action.displayName;
 
+const Toaster = () => (
+  <ToastProvider>
+    <ToastViewport />
+  </ToastProvider>
+);
+
 export {
   type ToastProps,
   type ToastActionElement,
@@ -132,4 +138,5 @@ export {
   ToastDescription,
   ToastClose,
   ToastAction,
+  Toaster,
 };

@@ -52,15 +52,17 @@ export const canWrite = (
  */
 export const canRead = (
   userRoles: Role[],
-  feature: 'users' | 'categories' | 'skus' | 'receipts' | 'inventory' | 'shifts' | 'pos'
+  feature: 'users' | 'categories' | 'skus' | 'receipts' | 'inventory' | 'shifts' | 'pos' | 'csv_import' | 'shifts_approve'
 ): boolean => {
   switch (feature) {
     case 'users':
-    case 'categories':
-    case 'skus':
     case 'csv_import':
     case 'shifts_approve':
       return userRoles.includes('OWNER');
+
+    case 'categories':
+    case 'skus':
+      return userRoles.includes('OWNER') || userRoles.includes('CASHIER') || userRoles.includes('WAREHOUSE');
 
     case 'receipts':
       return userRoles.includes('OWNER') || userRoles.includes('WAREHOUSE');
@@ -86,10 +88,9 @@ export const getAccessibleFeatures = (userRoles: Role[]): string[] => {
   if (canRead(userRoles, 'users')) features.push('users');
   if (canRead(userRoles, 'categories')) features.push('categories');
   if (canRead(userRoles, 'skus')) features.push('skus');
+  if (canRead(userRoles, 'csv_import')) features.push('csv_import');
   if (canRead(userRoles, 'receipts')) features.push('receipts');
-  if (canRead(userRoles, 'inventory')) features.push('inventory');
-  if (canRead(userRoles, 'shifts')) features.push('shifts');
-  if (canRead(userRoles, 'pos')) features.push('pos');
+  if (canRead(userRoles, 'shifts_approve')) features.push('shifts_approve');
 
   return features;
 };
@@ -119,10 +120,11 @@ export const isWarehouse = (userRoles: Role[]): boolean => {
  * Get the highest priority role (for display/redirect purposes)
  * Priority: OWNER > CASHIER > WAREHOUSE
  */
-export const getPrimaryRole = (userRoles: Role[]): Role | null => {
+export const getPrimaryRole = (userRoles: Role[]): Role | 'UNKNOWN' | null => {
   if (userRoles.includes('OWNER')) return 'OWNER';
   if (userRoles.includes('CASHIER')) return 'CASHIER';
   if (userRoles.includes('WAREHOUSE')) return 'WAREHOUSE';
+  if (userRoles.length > 0) return 'UNKNOWN';
   return null;
 };
 
@@ -139,6 +141,6 @@ export const getDefaultRoute = (userRoles: Role[]): string => {
     case 'WAREHOUSE':
       return '/goods-receipts';
     default:
-      return '/dashboard';
+      return '/login';
   }
 };

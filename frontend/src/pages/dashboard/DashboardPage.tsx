@@ -1,6 +1,7 @@
 import { Card, CardContent } from '@/components/ui/Card';
 import { UsersIcon, PackageIcon, ShoppingCartIcon, FileTextIcon } from 'lucide-react';
 import { Link } from 'react-router';
+import { cn } from '@/utils/cn';
 
 export const DashboardPage = () => {
   const stats = [

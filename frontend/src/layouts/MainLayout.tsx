@@ -7,15 +7,17 @@ import { Avatar, AvatarFallback } from '@/components/ui/Avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import { useAuthStore } from '@/stores/authStore';
 
+import type { Role } from '@/types/api';
+
 const navigation = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] },
-  { name: 'Người dùng', href: '/users', icon: UsersIcon, roles: ['OWNER'] },
-  { name: 'Danh mục', href: '/categories', icon: PackageIcon, roles: ['OWNER'] },
-  { name: 'Sản phẩm', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
-  { name: 'Nhập kho', href: '/goods-receipts', icon: ShoppingCartIcon, roles: ['OWNER', 'WAREHOUSE'] },
-  { name: 'Tồn kho', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
-  { name: 'Ca làm việc', href: '/shifts', icon: FileTextIcon, roles: ['OWNER', 'CASHIER'] },
-  { name: 'Phê duyệt ca', href: '/shifts/pending', icon: SettingsIcon, roles: ['OWNER'] },
+  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] as Role[] },
+  { name: 'Người dùng', href: '/users', icon: UsersIcon, roles: ['OWNER'] as Role[] },
+  { name: 'Danh mục', href: '/categories', icon: PackageIcon, roles: ['OWNER'] as Role[] },
+  { name: 'Sản phẩm', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] as Role[] },
+  { name: 'Nhập kho', href: '/goods-receipts', icon: ShoppingCartIcon, roles: ['OWNER', 'WAREHOUSE'] as Role[] },
+  { name: 'Tồn kho', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] as Role[] },
+  { name: 'Ca làm việc', href: '/shifts', icon: FileTextIcon, roles: ['OWNER', 'CASHIER'] as Role[] },
+  { name: 'Phê duyệt ca', href: '/shifts/pending', icon: SettingsIcon, roles: ['OWNER'] as Role[] },
 ];
 
 export const MainLayout = () => {

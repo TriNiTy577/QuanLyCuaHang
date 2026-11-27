@@ -22,6 +22,7 @@ import type {
   CsvPreviewRow,
   CsvConfirmResponse,
   PaginatedResponse,
+  BackendSku,
 } from '@/types/api';
 
 // ============================================================================
@@ -44,7 +45,6 @@ export const transformUserToBackend = (user: Partial<User>): Record<string, unkn
   if (user.fullName !== undefined) result.full_name = user.fullName;
   if (user.roles !== undefined) result.roles = user.roles;
   if (user.status !== undefined) result.status = user.status;
-  if (user.password !== undefined) result.password = user.password;
   return result;
 };
 
@@ -80,22 +80,6 @@ export const transformCategoryToBackend = (category: Partial<Category>): Record<
 // ============================================================================
 // SKU Transformers
 // ============================================================================
-
-interface BackendSku {
-  id: number;
-  category_id: number;
-  category_name: string;
-  name: string;
-  barcode: string | null;
-  internal_code: string;
-  unit: string;
-  price: number;
-  min_stock: number;
-  has_expiry: boolean;
-  status: 'ACTIVE' | 'DISCONTINUED';
-  current_stock: number;
-  created_at: string;
-}
 
 export const transformBackendSku = (backend: BackendSku): Sku => ({
   id: backend.id,
@@ -176,7 +160,7 @@ export const transformBackendGoodsReceiptLine = (backend: BackendGoodsReceiptLin
 export const transformGoodsReceiptToBackend = (receipt: CreateGoodsReceiptRequest): Record<string, unknown> => ({
   delivery_note_no: receipt.delivery_note_no,
   received_at: receipt.received_at,
-  lines: receipt.lines.map((line) => ({
+  lines: receipt.lines.map((line: { sku_id: number; quantity: number; unit_price: number; expiry_date?: string }) => ({
     sku_id: line.sku_id,
     quantity: line.quantity,
     unit_price: line.unit_price,

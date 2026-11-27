@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { toZonedTime } from 'date-fns-tz';
+import { utcToZonedTime } from 'date-fns-tz';
 
 const TIMEZONE = 'Asia/Ho_Chi_Minh';
 
@@ -14,7 +14,7 @@ export const formatCurrency = (amount: number): string => {
 
 export const formatDateTime = (iso: string): string => {
   try {
-    const date = toZonedTime(new Date(iso), TIMEZONE);
+    const date = utcToZonedTime(new Date(iso), TIMEZONE);
     return format(date, 'dd/MM/yyyy HH:mm');
   } catch {
     return iso;
@@ -23,7 +23,7 @@ export const formatDateTime = (iso: string): string => {
 
 export const formatDate = (iso: string): string => {
   try {
-    const date = toZonedTime(new Date(iso), TIMEZONE);
+    const date = utcToZonedTime(new Date(iso), TIMEZONE);
     return format(date, 'dd/MM/yyyy');
   } catch {
     return iso;

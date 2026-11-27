@@ -5,6 +5,25 @@
 
 import type { Role, UserStatus, GoodsReceiptStatus, ShiftStatus, OrderStatus, PaymentMethod, SkuStatus } from './enums';
 
+export type { Role, UserStatus, GoodsReceiptStatus, ShiftStatus, OrderStatus, PaymentMethod, SkuStatus };
+
+// Backend snake_case types (for transformers)
+export interface BackendSku {
+  id: number;
+  category_id: number;
+  category_name: string;
+  name: string;
+  barcode: string | null;
+  internal_code: string;
+  unit: string;
+  price: number;
+  min_stock: number;
+  has_expiry: boolean;
+  status: SkuStatus;
+  current_stock: number;
+  created_at: string;
+}
+
 // ============================================================================
 // Base Types
 // ============================================================================
@@ -160,7 +179,7 @@ export interface UpdateGoodsReceiptRequest {
 
 export interface InventoryBatch {
   batchId: number;
-  expiryDate?: string; // YYYY-MM-DD | null (no-expiry merged)
+  expiryDate?: string | null; // YYYY-MM-DD | null (no-expiry merged)
   qtyOnHand: number;
   availableQty: number; // 0 if expired
   isExpired: boolean;
