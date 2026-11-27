@@ -131,9 +131,10 @@ module.exports = {
 ## 4. Retail POS UX Guidelines (Đặc thù nghiệp vụ TapHoa)
 
 ### 4.1 Màn hình POS Thu ngân (`/pos`)
-- **Layout 2 Cột (Optimal 1280px+):**
-  - **Cột Trái (70%):** Khu vực tìm kiếm nhanh / Barcode Scanner input (tự focus khi mở trang), Grid danh mục / danh sách SKU bán chạy, Bảng giỏ hàng hiển thị chi tiết sản phẩm, số lượng, đơn giá, lô FEFO tự động chọn.
-  - **Cột Phải (30%):** Tổng tiền (Subtotal, Total), Nút Thanh toán tiền mặt (Phím tắt F9), Nút Thanh toán QR, Hủy đơn, Tạm giữ đơn.
+- **Layout:** Sử dụng `MainLayout` (Sidebar + Topbar + Content) như các trang quản trị khác, đảm bảo nhất quán UX toàn hệ thống.
+- **Khu vực nội dung (Content area - `main.p-4.lg:p-6`):** Layout 2 cột thích ứng (Optimal 1280px+):
+  - **Cột Trái (70%):** Khu vực tìm kiếm nhanh / Barcode Scanner input (tự focus khi mở trang), Grid danh mục / danh sách SKU bán chạy, Bảng giỏ hàng hiển thị chi tiết sản phẩm, số lượng, đơn giá, lô FEFO tự động chọn, Tóm tắt thanh toán (Subtotal, Total, Nút Tiền mặt F9 / QR).
+  - **Cột Phải (30% - Collapsible trên mobile):** Panel "Thao tác nhanh" (Món thường bán, Tìm sản phẩm, Giảm giá, Xóa giỏ, Giỏ treo) và "Danh mục". Trên mobile (<1024px) panel thu gọn thành nút bật/tắt.
 - **Modal Thanh toán tiền mặt (`CashPaymentModal`):**
   - Input nhập tiền khách đưa (`cash_given`).
   - Tự động tính tiền thừa (`changeAmount = cash_given - total`).
