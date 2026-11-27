@@ -582,10 +582,12 @@ export const canWrite = (userRoles: Role[], feature:
 **Per Phase:**
 - [ ] `tsc --noEmit` clean
 - [ ] `npm run lint` pass
-- [ ] Unit tests (Vitest) pass
+- [ ] `npm run build` pass
 - [ ] Manual test per `docs/DEMO.md`
 - [ ] Responsive: 375px, 768px, 1024px, 1440px
 - [ ] A11y: Keyboard, ARIA, contrast
+
+> **Lưu ý quan trọng (Phase 1–6):** Tạm thời **KHÔNG chạy `npm test` (Vitest)** do xung đột môi trường Vitest 5 với Vite 8 (`Cannot read properties of undefined (reading 'config')`). Chỉ dùng `tsc --noEmit`, `npm run lint`, `npm run build` và test thủ công trên trình duyệt. Vitest sẽ bật lại từ Phase 7 trở đi khi môi trường ổn định.
 
 **Full Demo (Phase 8):**
 Run all 9 steps in `docs/DEMO.md` + backend tests (`php backend/tests/run_tests.php`)
