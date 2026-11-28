@@ -9,6 +9,11 @@ import { useAuthStore } from '@/stores/authStore';
 
 import type { Role } from '@/types/api';
 
+const formatRoles = (roles?: Role[]): string => {
+  if (!roles || roles.length === 0) return '—';
+  return roles.join(' • ');
+};
+
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] as Role[] },
   { name: 'Người dùng', href: '/users', icon: UsersIcon, roles: ['OWNER'] as Role[] },
@@ -92,7 +97,7 @@ export const MainLayout = () => {
         </nav>
 
         <div className="p-4 border-t border-border-color">
-          <div className="flex items-center gap-3 px-3 py-2">
+          <div className="flex items-center gap-3 px-1 py-2">
             <Avatar className="h-9 w-9">
               <AvatarFallback className="text-sm font-medium">
                 {user?.fullName?.charAt(0) || 'U'}
@@ -100,9 +105,18 @@ export const MainLayout = () => {
             </Avatar>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">{user?.fullName}</p>
-              <p className="text-xs text-surface-500 capitalize">{user?.roles[0]?.toLowerCase()}</p>
+              <p className="text-xs text-surface-500 truncate">{formatRoles(user?.roles)}</p>
             </div>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2 w-full justify-start text-danger-600 border-danger-200 hover:bg-danger-50"
+            onClick={handleLogout}
+          >
+            <LogOutIcon className="h-4 w-4 mr-2" />
+            Đăng xuất
+          </Button>
         </div>
       </aside>
 
@@ -120,22 +134,31 @@ export const MainLayout = () => {
 
           <div className="flex-1 lg:flex-none" />
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <DropdownMenu open={userMenuOpen} onOpenChange={setUserMenuOpen}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-9 w-9 rounded-full p-0">
+                <Button variant="ghost" className="relative h-auto gap-2 px-2 py-1 rounded-lg">
                   <Avatar className="h-9 w-9">
                     <AvatarFallback className="text-sm font-medium">
                       {user?.fullName?.charAt(0) || 'U'}
                     </AvatarFallback>
                   </Avatar>
-                  <ChevronDownIcon className="absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 opacity-50 lg:hidden" />
+                  <span className="hidden sm:flex flex-col items-start leading-tight">
+                    <span className="text-sm font-medium text-surface-900 truncate max-w-[160px]">
+                      {user?.fullName || user?.username}
+                    </span>
+                    <span className="text-xs text-surface-500 truncate max-w-[160px]">
+                      {formatRoles(user?.roles)}
+                    </span>
+                  </span>
+                  <ChevronDownIcon className="h-4 w-4 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <div className="px-4 py-2 border-b border-border-color">
                   <p className="text-sm font-medium">{user?.fullName}</p>
                   <p className="text-xs text-surface-500">{user?.username}</p>
+                  <p className="text-xs text-primary-700 mt-1">{formatRoles(user?.roles)}</p>
                 </div>
                 <DropdownMenuItem onClick={handleLogout}>
                   <LogOutIcon className="mr-2 h-4 w-4" />
@@ -143,6 +166,15 @@ export const MainLayout = () => {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-danger-600 border-danger-200 hover:bg-danger-50"
+              onClick={handleLogout}
+            >
+              <LogOutIcon className="h-4 w-4 mr-2" />
+              <span className="hidden sm:inline">Đăng xuất</span>
+            </Button>
           </div>
         </header>
 
