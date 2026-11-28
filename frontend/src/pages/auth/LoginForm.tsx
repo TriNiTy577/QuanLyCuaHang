@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@/components/ui/Alert';
-import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { apiClient } from '@/api/client';
 import { transformBackendUser } from '@/api/transformers';
 import { useAuthStore } from '@/stores/authStore';
 import type { BackendUser } from '@/types/api';
 import * as z from 'zod';
+import { EyeIcon, EyeOffIcon, StoreIcon, UserIcon, LockIcon } from 'lucide-react';
+import { Spinner } from '@/components/ui/Spinner';
 
 const loginSchema = z.object({
   username: z.string().min(1, 'Tên đăng nhập là bắt buộc'),
@@ -20,10 +21,19 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+const getDefaultRoute = (roles: string[]): string => {
+  if (roles.includes('OWNER')) return '/dashboard';
+  if (roles.includes('CASHIER')) return '/pos';
+  if (roles.includes('WAREHOUSE')) return '/goods-receipts';
+  return '/dashboard';
+};
+
 export const LoginForm = () => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
-  const [showError, setShowError] = useState<boolean | string>(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showError, setShowError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const { setUser } = useAuthStore();
 
   const {
@@ -35,14 +45,9 @@ export const LoginForm = () => {
     mode: 'onSubmit',
   });
 
-  const getDefaultRoute = (roles: string[]): string => {
-    if (roles.includes('CASHIER')) return '/pos';
-    if (roles.includes('WAREHOUSE')) return '/goods-receipts';
-    return '/dashboard'; // OWNER or fallback
-  };
-
   const onSubmit = async (data: LoginFormValues) => {
-    setShowError(false);
+    setShowError(null);
+    setIsSubmitting(true);
     try {
       const response = await apiClient.post<BackendUser>('/auth/login', {
         username: data.username,
@@ -50,11 +55,12 @@ export const LoginForm = () => {
       });
       const user = transformBackendUser(response.data);
       setUser(user);
-      const defaultRoute = getDefaultRoute(user.roles);
-      navigate(defaultRoute, { replace: true });
+
+      const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+      const targetRoute = fromPath && fromPath !== '/login' ? fromPath : getDefaultRoute(user.roles);
+      navigate(targetRoute, { replace: true });
     } catch (err: unknown) {
       if (err instanceof Error) {
-        // Check for backend error code (e.g., BAD_CREDENTIALS)
         const errorCode = (err as Error & { code?: string }).code;
         if (errorCode === 'BAD_CREDENTIALS') {
           setShowError('Sai tên đăng nhập hoặc mật khẩu');
@@ -67,6 +73,8 @@ export const LoginForm = () => {
       } else {
         setShowError('Đăng nhập thất bại');
       }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -77,60 +85,96 @@ export const LoginForm = () => {
       autoCapitalize="off"
       autoComplete="username"
     >
-      <CardHeader className="text-center">
-        <CardTitle className="text-2xl font-bold text-primary-600">TapHoa</CardTitle>
-        <CardDescription>Đăng nhập để tiếp tục</CardDescription>
+      <CardHeader className="text-center pb-4">
+        <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary-100 text-primary-600">
+          <StoreIcon className="h-7 w-7" aria-hidden="true" />
+        </div>
+        <CardTitle className="text-2xl font-bold text-surface-900">TapHoa</CardTitle>
+        <CardDescription className="text-surface-500">Đăng nhập để tiếp tục</CardDescription>
       </CardHeader>
+
       <CardContent className="space-y-4">
-        {showError && typeof showError === 'string' && (
-          <Alert variant="error" className="text-sm">
+        {showError && (
+          <Alert variant="error" className="bg-danger-50 border-danger-200 text-danger-700">
             {showError}
           </Alert>
         )}
 
         <div className="space-y-2">
-          <Label htmlFor="username">Tên đăng nhập</Label>
-          <Input
-            id="username"
-            {...register('username')}
-            placeholder="Nhập tên đăng nhập"
-            autoComplete="username"
-            autoFocus
-            type={isPasswordVisible ? 'text' : 'password'}
-            style={{ borderColor: (showError && errors.username) ? 'red' : undefined }}
-          />
+          <Label htmlFor="username" className="text-sm font-medium text-surface-700">
+            Tên đăng nhập
+          </Label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-surface-400">
+              <UserIcon className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <Input
+              id="username"
+              {...register('username')}
+              placeholder="Nhập tên đăng nhập"
+              autoComplete="username"
+              autoFocus
+              className="pl-10 h-11 text-base w-full"
+              error={errors.username ? true : undefined}
+            />
+          </div>
           {errors.username && (
-            <p className="text-sm text-red-600">{errors.username.message}</p>
+            <p className="text-sm text-danger-600" role="alert">{errors.username.message}</p>
           )}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Mật khẩu</Label>
-          <Input
-            id="password"
-            {...register('password')}
-            placeholder="Nhập mật khẩu"
-            autoComplete="current-password"
-            type={isPasswordVisible ? 'text' : 'password'}
-            style={{ borderColor: (showError && errors.password) ? 'red' : undefined }}
-          />
-          {errors.password && (
-            <p className="text-sm text-red-600">{errors.password.message}</p>
-          )}
-          <div className="flex items-center justify-end mt-1">
+          <Label htmlFor="password" className="text-sm font-medium text-surface-700">
+            Mật khẩu
+          </Label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-surface-400">
+              <LockIcon className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <Input
+              id="password"
+              {...register('password')}
+              placeholder="Nhập mật khẩu"
+              autoComplete="current-password"
+              type={isPasswordVisible ? 'text' : 'password'}
+              className="pl-10 pr-11 h-11 text-base w-full"
+              error={errors.password ? true : undefined}
+            />
             <button
               type="button"
               onClick={() => setIsPasswordVisible(!isPasswordVisible)}
-              className="text-sm text-primary-600 hover:underline"
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-surface-400 hover:text-surface-600 transition-colors"
+              aria-label={isPasswordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              aria-pressed={isPasswordVisible}
             >
-              {isPasswordVisible ? 'Làm ẩn' : 'Hiện'}
+              {isPasswordVisible ? (
+                <EyeOffIcon className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <EyeIcon className="h-5 w-5" aria-hidden="true" />
+              )}
             </button>
           </div>
+          {errors.password && (
+            <p className="text-sm text-danger-600" role="alert">{errors.password.message}</p>
+          )}
         </div>
 
-        <Button type="submit" className="w-full">
-          Đăng nhập
-        </Button>
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full h-11 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 disabled:cursor-not-allowed text-white text-base font-semibold rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2"
+          >
+            {isSubmitting ? (
+              <>
+                <Spinner size="sm" className="h-5 w-5" />
+                <span>Đang đăng nhập...</span>
+              </>
+            ) : (
+              'Đăng nhập'
+            )}
+          </button>
+        </div>
       </CardContent>
     </form>
   );

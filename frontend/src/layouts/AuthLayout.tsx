@@ -7,9 +7,9 @@ interface AuthLayoutProps {
 
 export const AuthLayout = ({ children }: AuthLayoutProps) => {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-50 px-4 py-12">
-      <Card className="w-full max-w-md">
-        <CardContent className="p-6">{children}</CardContent>
+    <div className="min-h-screen flex items-center justify-center bg-surface-50 px-4">
+      <Card className="w-full max-w-[420px] border border-gray-200/80 rounded-2xl shadow-sm">
+        <CardContent className="p-8">{children}</CardContent>
       </Card>
     </div>
   );
