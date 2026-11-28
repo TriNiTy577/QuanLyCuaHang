@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { apiClient } from '@/api/client';
 import { transformBackendUser } from '@/api/transformers';
 import { useAuthStore } from '@/stores/authStore';
-import type { BackendUser } from '@/types/api';
+import type { BackendUser, Role } from '@/types/api';
 import * as z from 'zod';
 import { EyeIcon, EyeOffIcon, StoreIcon, UserIcon, LockIcon } from 'lucide-react';
 import { Spinner } from '@/components/ui/Spinner';
@@ -21,7 +21,95 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-const getDefaultRoute = (roles: string[]): string => {
+/**
+ * Check if a path is accessible for the given user roles.
+ * Mirrors the route protection logic in routes.tsx.
+ * Returns true if the user has access to the path.
+ */
+const canAccessPath = (pathname: string, roles: Role[]): boolean => {
+  // Normalize pathname (remove trailing slash except root)
+  const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/$/, '');
+
+  // OWNER-only routes
+  const ownerOnlyPaths = [
+    '/dashboard',
+    '/users',
+    '/users/create',
+    '/categories',
+    '/skus/create',
+    '/skus/import',
+    '/shifts/pending',
+  ];
+
+  // WAREHOUSE + OWNER routes
+  const warehouseOwnerPaths = [
+    '/goods-receipts',
+    '/goods-receipts/create',
+    // Dynamic routes handled by prefix check
+  ];
+
+  // ALL ROLES routes
+  const allRolesPaths = [
+    '/inventory',
+    '/skus',
+  ];
+
+  // CASHIER + OWNER routes (POS)
+  const cashierOwnerPaths = [
+    '/pos',
+    '/pos/order', // prefix for /pos/order/:id
+  ];
+
+  // CASHIER + OWNER routes (Shifts)
+  const cashierOwnerShiftPaths = [
+    '/shifts', // prefix for /shifts/:id
+  ];
+
+  // Check exact matches first
+  if (ownerOnlyPaths.includes(normalizedPath)) {
+    return roles.includes('OWNER');
+  }
+
+  // Check prefix matches for dynamic routes
+  if (normalizedPath.startsWith('/goods-receipts/')) {
+    return roles.includes('WAREHOUSE') || roles.includes('OWNER');
+  }
+
+  if (normalizedPath.startsWith('/pos/order/')) {
+    return roles.includes('CASHIER') || roles.includes('OWNER');
+  }
+
+  if (normalizedPath.startsWith('/shifts/') && normalizedPath !== '/shifts/pending') {
+    return roles.includes('CASHIER') || roles.includes('OWNER');
+  }
+
+  if (normalizedPath.startsWith('/skus/') && normalizedPath !== '/skus/import' && normalizedPath !== '/skus/create') {
+    // /skus/:id/edit - OWNER only
+    return roles.includes('OWNER');
+  }
+
+  // Check prefix for base paths
+  if (warehouseOwnerPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
+    return roles.includes('WAREHOUSE') || roles.includes('OWNER');
+  }
+
+  if (allRolesPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
+    return roles.includes('OWNER') || roles.includes('CASHIER') || roles.includes('WAREHOUSE');
+  }
+
+  if (cashierOwnerPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
+    return roles.includes('CASHIER') || roles.includes('OWNER');
+  }
+
+  if (cashierOwnerShiftPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
+    return roles.includes('CASHIER') || roles.includes('OWNER');
+  }
+
+  // Default: allow if not explicitly restricted (e.g., root redirect handled separately)
+  return true;
+};
+
+const getDefaultRoute = (roles: Role[]): string => {
   if (roles.includes('OWNER')) return '/dashboard';
   if (roles.includes('CASHIER')) return '/pos';
   if (roles.includes('WAREHOUSE')) return '/goods-receipts';
@@ -56,8 +144,12 @@ export const LoginForm = () => {
       const user = transformBackendUser(response.data);
       setUser(user);
 
+      // Validate fromPath against user's roles to prevent redirecting to forbidden pages
+      // (stale state from previous user's ProtectedRoute redirect)
       const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      const targetRoute = fromPath && fromPath !== '/login' ? fromPath : getDefaultRoute(user.roles);
+      const targetRoute = fromPath && fromPath !== '/login' && canAccessPath(fromPath, user.roles)
+        ? fromPath
+        : getDefaultRoute(user.roles);
       navigate(targetRoute, { replace: true });
     } catch (err: unknown) {
       if (err instanceof Error) {

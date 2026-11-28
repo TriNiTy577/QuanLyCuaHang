@@ -34,8 +34,11 @@ export const MainLayout = () => {
   const { user, logout } = useAuthStore();
 
   const handleLogout = () => {
+    // Navigate to /login with replace: true and state: null to clear any stale 'from' state
+    // from ProtectedRoute redirects. This must happen BEFORE logout() to prevent the
+    // previous user's forbidden page from being used as redirect target for the next user.
+    navigate('/login', { replace: true, state: null });
     logout();
-    navigate('/login');
   };
 
   const filteredNav = navigation.filter((item) =>
