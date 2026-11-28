@@ -11,10 +11,14 @@ export const apiClient = axios.create({
   timeout: 10000,
 });
 
-// Request interceptor - can add auth headers if needed
+// Request interceptor - remove Content-Type for FormData
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // JWT is stored in HttpOnly cookie, sent automatically
+    if (config.data instanceof FormData) {
+      if (config.headers) {
+        delete config.headers['Content-Type'];
+      }
+    }
     return config;
   },
   (error) => Promise.reject(error)

@@ -176,7 +176,7 @@ final class SkuService
     }
 
     /**
-     * Sửa SKU hoặc ngừng bán (AC2.4). Không cho đổi giá ở endpoint này.
+     * Sửa SKU hoặc ngừng bán (AC2.4). Hỗ trợ cập nhật giá bán.
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
@@ -184,8 +184,12 @@ final class SkuService
     {
         $existing = $this->getById($skuId);
 
-        if (array_key_exists('price', $data) && (int)$data['price'] !== $existing['price']) {
-            throw new ApiException(400, 'VALIDATION_ERROR', 'Không đổi giá ở màn hình này (tính năng Đổi giá thuộc Sprint 4)');
+        $price = $existing['price'];
+        if (array_key_exists('price', $data)) {
+            if (!is_numeric($data['price']) || (int)$data['price'] < 0 || (string)(int)$data['price'] !== (string)$data['price']) {
+                throw new ApiException(400, 'VALIDATION_ERROR', 'Giá bán phải là số nguyên không âm');
+            }
+            $price = (int)$data['price'];
         }
 
         $name       = array_key_exists('sku_name', $data) ? trim((string)$data['sku_name']) : $existing['sku_name'];
@@ -225,10 +229,10 @@ final class SkuService
 
         $upd = $this->pdo->prepare("
             UPDATE sku
-            SET category_id = ?, barcode = ?, sku_name = ?, unit = ?, has_expiry = ?, min_stock = ?, status = ?
+            SET category_id = ?, barcode = ?, sku_name = ?, unit = ?, price = ?, has_expiry = ?, min_stock = ?, status = ?
             WHERE sku_id = ?
         ");
-        $upd->execute([$categoryId, $barcode, $name, $unit, $hasExpiry, $minStock, $status, $skuId]);
+        $upd->execute([$categoryId, $barcode, $name, $unit, $price, $hasExpiry, $minStock, $status, $skuId]);
 
         return $this->getById($skuId);
     }

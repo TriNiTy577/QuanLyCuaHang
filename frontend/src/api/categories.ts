@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 import apiClient from '@/api/client';
 import { ENDPOINTS } from '@/api/endpoints';
-import { transformBackendCategory, type BackendCategory } from '@/api/transformers';
+import { transformBackendCategory, transformCategoryToBackend, type BackendCategory } from '@/api/transformers';
 import type { Category } from '@/types/api';
 
 // ============================================================================
@@ -39,7 +39,14 @@ export const categoriesApi = {
    * Create a new category
    */
   async createCategory(payload: { name: string; min_stock_default?: number; near_expiry_days?: number }): Promise<Category> {
-    const { data } = await apiClient.post(ENDPOINTS.CATEGORIES.CREATE, payload);
+    // Convert snake_case from form to camelCase for transformer
+    const camelPayload = {
+      name: payload.name,
+      minStockDefault: payload.min_stock_default,
+      nearExpiryDays: payload.near_expiry_days,
+    };
+    const backendPayload = transformCategoryToBackend(camelPayload);
+    const { data } = await apiClient.post(ENDPOINTS.CATEGORIES.CREATE, backendPayload);
     return transformBackendCategory(data);
   },
 
@@ -47,7 +54,14 @@ export const categoriesApi = {
    * Update category
    */
   async updateCategory(id: number, payload: { name?: string; min_stock_default?: number; near_expiry_days?: number }): Promise<Category> {
-    const { data } = await apiClient.patch(ENDPOINTS.CATEGORIES.UPDATE(id), payload);
+    // Convert snake_case from form to camelCase for transformer
+    const camelPayload: { name?: string; minStockDefault?: number; nearExpiryDays?: number } = {
+      name: payload.name,
+      minStockDefault: payload.min_stock_default,
+      nearExpiryDays: payload.near_expiry_days,
+    };
+    const backendPayload = transformCategoryToBackend(camelPayload);
+    const { data } = await apiClient.patch(ENDPOINTS.CATEGORIES.UPDATE(id), backendPayload);
     return transformBackendCategory(data);
   },
 };

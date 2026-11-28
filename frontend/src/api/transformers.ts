@@ -73,7 +73,7 @@ export const transformBackendCategory = (backend: BackendCategory): Category => 
 
 export const transformCategoryToBackend = (category: Partial<Category>): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
-  if (category.name !== undefined) result.name = category.name;
+  if (category.name !== undefined) result.category_name = category.name;
   if (category.minStockDefault !== undefined) result.min_stock_default = category.minStockDefault;
   if (category.nearExpiryDays !== undefined) result.near_expiry_days = category.nearExpiryDays;
   return result;
@@ -156,14 +156,17 @@ export const transformCreateSkuRequestToBackend = (payload: {
 /**
  * Transform frontend UpdateSkuRequest (camelCase) to backend payload (snake_case)
  * Backend expects: { category_id?, sku_name?, barcode?, unit?, price?, min_stock?, has_expiry?, status? }
+ * Note: For barcode, send empty string "" to clear it (backend converts "" → null)
+ * Note: For min_stock, send null to clear it (backend accepts null)
+ * Note: Price changes are now supported (Sprint 4)
  */
 export const transformUpdateSkuRequestToBackend = (payload: {
   category_id?: number;
   name?: string;
-  barcode?: string;
+  barcode?: string | null;
   unit?: string;
   price?: number;
-  min_stock?: number;
+  min_stock?: number | null;
   has_expiry?: boolean;
   status?: SkuStatus;
 }): Record<string, unknown> => {
@@ -171,9 +174,9 @@ export const transformUpdateSkuRequestToBackend = (payload: {
   if (payload.category_id !== undefined) result.category_id = payload.category_id;
   if (payload.name !== undefined) result.sku_name = payload.name; // Backend expects sku_name, not name
   if (payload.unit !== undefined) result.unit = payload.unit;
-  if (payload.price !== undefined) result.price = payload.price;
-  if (payload.barcode !== undefined) result.barcode = payload.barcode; // Backend handles empty string → null
-  if (payload.min_stock !== undefined) result.min_stock = payload.min_stock;
+  if (payload.price !== undefined) result.price = payload.price; // Price changes now supported
+  if (payload.barcode !== undefined) result.barcode = payload.barcode; // Send "" to clear, null to keep unchanged
+  if (payload.min_stock !== undefined) result.min_stock = payload.min_stock; // Send null to clear
   if (payload.has_expiry !== undefined) result.has_expiry = payload.has_expiry;
   if (payload.status !== undefined) result.status = payload.status;
   return result;
@@ -404,27 +407,27 @@ export const transformBackendPayment = (backend: BackendPayment): Payment => ({
 interface BackendCsvPreviewRow {
   row_number: number;
   category_name: string;
-  name: string;
+  sku_name: string;
   barcode: string;
   unit: string;
   price: number;
   min_stock: number;
   has_expiry: boolean;
   is_valid: boolean;
-  error_reason?: string;
+  error_message?: string;
 }
 
 export const transformBackendCsvPreviewRow = (backend: BackendCsvPreviewRow): CsvPreviewRow => ({
   rowNumber: backend.row_number,
   categoryName: backend.category_name,
-  name: backend.name,
+  name: backend.sku_name,
   barcode: backend.barcode,
   unit: backend.unit,
   price: backend.price,
   minStock: backend.min_stock,
   hasExpiry: backend.has_expiry,
   isValid: backend.is_valid,
-  errorReason: backend.error_reason,
+  errorReason: backend.error_message,
 });
 
 export const transformBackendCsvPreviewResponse = (backend: {

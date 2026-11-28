@@ -18,7 +18,7 @@ import { getUserErrorMessage } from '@/api/users';
 import type { Category } from '@/types/api';
 
 const categorySchema = z.object({
-  name: z.string().min(1, 'Tên nhóm hàng không được để trống'),
+  name: z.string().trim().min(1, 'Tên nhóm hàng không được để trống'),
   min_stock_default: z.coerce.number().min(0, 'Tồn tối thiểu phải >= 0'),
   near_expiry_days: z.coerce.number().min(0, 'Số ngày cảnh báo phải >= 0'),
 });
@@ -29,6 +29,46 @@ interface CategoryFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   category?: Category | null;
+}
+
+async function extractCategoryErrorMessage(error: unknown): Promise<string> {
+  const err = error as {
+    response?: {
+      data?: {
+        message?: string | string[];
+        error?: string;
+        details?: Array<{ field?: string; message?: string }> | Record<string, string>;
+      };
+    };
+    data?: {
+      message?: string | string[];
+      error?: string;
+      details?: Array<{ field?: string; message?: string }> | Record<string, string>;
+    };
+  };
+
+  const data = err?.response?.data ?? err?.data;
+
+  if (data) {
+    if (Array.isArray(data.details) && data.details.length > 0) {
+      return data.details.map((d) => d.message || d.field).filter(Boolean).join('; ');
+    }
+    if (data.details && typeof data.details === 'object' && !Array.isArray(data.details)) {
+      const msgs = Object.values(data.details).filter(Boolean);
+      if (msgs.length > 0) return msgs.join('; ');
+    }
+    if (Array.isArray(data.message) && data.message.length > 0) {
+      return data.message.join('; ');
+    }
+    if (typeof data.message === 'string' && data.message && data.message !== 'Dữ liệu không hợp lệ') {
+      return data.message;
+    }
+    if (typeof data.error === 'string' && data.error) {
+      return data.error;
+    }
+  }
+
+  return getUserErrorMessage(error);
 }
 
 export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormModalProps) {
@@ -53,11 +93,12 @@ export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormMod
   });
 
   useEffect(() => {
+    if (!isOpen) return;
     if (category) {
       reset({
         name: category.name,
-        min_stock_default: category.minStockDefault,
-        near_expiry_days: category.nearExpiryDays,
+        min_stock_default: category.minStockDefault ?? 0,
+        near_expiry_days: category.nearExpiryDays ?? 0,
       });
     } else {
       reset({
@@ -90,7 +131,7 @@ export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormMod
       }
       onClose();
     } catch (error) {
-      const message = await getUserErrorMessage(error);
+      const message = await extractCategoryErrorMessage(error);
       toast({
         title: 'Lỗi',
         description: message,
@@ -107,7 +148,9 @@ export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormMod
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Tên nhóm hàng <span className="text-destructive">*</span></Label>
+            <Label htmlFor="name">
+              Tên nhóm hàng <span className="text-danger-600">*</span>
+            </Label>
             <Input
               id="name"
               placeholder="VD: Thực phẩm, Đồ uống..."
@@ -121,7 +164,8 @@ export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormMod
               <Input
                 id="min_stock_default"
                 type="number"
-                {...register('min_stock_default', { valueAsNumber: true })}
+                min={0}
+                {...register('min_stock_default')}
                 error={errors.min_stock_default?.message}
               />
             </div>
@@ -130,7 +174,8 @@ export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormMod
               <Input
                 id="near_expiry_days"
                 type="number"
-                {...register('near_expiry_days', { valueAsNumber: true })}
+                min={0}
+                {...register('near_expiry_days')}
                 error={errors.near_expiry_days?.message}
               />
             </div>
