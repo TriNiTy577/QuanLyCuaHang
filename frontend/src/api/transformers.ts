@@ -9,6 +9,7 @@ import type {
   Role,
   Category,
   Sku,
+  SkuStatus,
   GoodsReceipt,
   GoodsReceiptLine,
   CreateGoodsReceiptRequest,
@@ -22,7 +23,6 @@ import type {
   CsvPreviewRow,
   CsvConfirmResponse,
   PaginatedResponse,
-  BackendSku,
 } from '@/types/api';
 
 // ============================================================================
@@ -52,21 +52,23 @@ export const transformUserToBackend = (user: Partial<User>): Record<string, unkn
 // Category Transformers
 // ============================================================================
 
-interface BackendCategory {
-  id: number;
-  name: string;
+// Backend CategoryService returns: {category_id, category_name, min_stock_default, near_expiry_days}
+// Note: created_at is NOT returned by backend, so we use current timestamp as fallback
+export interface BackendCategory {
+  category_id: number;
+  category_name: string;
   min_stock_default: number;
   near_expiry_days: number;
-  created_at: string;
+  created_at?: string;
 }
 
 export const transformBackendCategory = (backend: BackendCategory): Category => ({
-  id: backend.id,
-  categoryId: backend.id,
-  name: backend.name,
+  id: backend.category_id,
+  categoryId: backend.category_id,
+  name: backend.category_name,
   minStockDefault: backend.min_stock_default,
   nearExpiryDays: backend.near_expiry_days,
-  createdAt: backend.created_at,
+  createdAt: backend.created_at ?? new Date().toISOString(),
 });
 
 export const transformCategoryToBackend = (category: Partial<Category>): Record<string, unknown> => {
@@ -81,12 +83,30 @@ export const transformCategoryToBackend = (category: Partial<Category>): Record<
 // SKU Transformers
 // ============================================================================
 
-export const transformBackendSku = (backend: BackendSku): Sku => ({
-  id: backend.id,
-  skuId: backend.id,
+// Backend SkuService returns: {sku_id, category_id, category_name, sku_name, barcode, internal_code, unit, price, has_expiry, min_stock, effective_min_stock, status, available_qty, created_at}
+interface BackendSkuRaw {
+  sku_id: number;
+  category_id: number;
+  category_name: string;
+  sku_name: string;
+  barcode: string | null;
+  internal_code: string;
+  unit: string;
+  price: number;
+  min_stock: number;
+  effective_min_stock?: number;
+  has_expiry: boolean;
+  status: 'ACTIVE' | 'DISCONTINUED';
+  available_qty: number;
+  created_at: string;
+}
+
+export const transformBackendSku = (backend: BackendSkuRaw): Sku => ({
+  id: backend.sku_id,
+  skuId: backend.sku_id,
   categoryId: backend.category_id,
   categoryName: backend.category_name,
-  name: backend.name,
+  name: backend.sku_name,
   barcode: backend.barcode,
   internalCode: backend.internal_code,
   unit: backend.unit,
@@ -94,20 +114,68 @@ export const transformBackendSku = (backend: BackendSku): Sku => ({
   minStock: backend.min_stock,
   hasExpiry: backend.has_expiry,
   status: backend.status,
-  currentStock: backend.current_stock,
+  currentStock: backend.available_qty,
   createdAt: backend.created_at,
 });
 
 export const transformSkuToBackend = (sku: Partial<Sku>): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
   if (sku.categoryId !== undefined) result.category_id = sku.categoryId;
-  if (sku.name !== undefined) result.name = sku.name;
+  if (sku.name !== undefined) result.sku_name = sku.name; // Backend expects sku_name, not name
   if (sku.barcode !== undefined) result.barcode = sku.barcode;
   if (sku.unit !== undefined) result.unit = sku.unit;
   if (sku.price !== undefined) result.price = sku.price;
   if (sku.minStock !== undefined) result.min_stock = sku.minStock;
   if (sku.hasExpiry !== undefined) result.has_expiry = sku.hasExpiry;
   if (sku.status !== undefined) result.status = sku.status;
+  return result;
+};
+
+/**
+ * Transform frontend CreateSkuRequest (camelCase) to backend payload (snake_case)
+ * Backend expects: { category_id, sku_name, barcode, unit, price, min_stock, has_expiry }
+ */
+export const transformCreateSkuRequestToBackend = (payload: {
+  category_id: number;
+  name: string;
+  barcode?: string;
+  unit: string;
+  price: number;
+  min_stock?: number;
+  has_expiry?: boolean;
+}): Record<string, unknown> => ({
+  category_id: payload.category_id,
+  sku_name: payload.name, // Backend expects sku_name, not name
+  unit: payload.unit,
+  price: payload.price,
+  ...(payload.barcode !== undefined && payload.barcode !== '' && { barcode: payload.barcode }), // Omit barcode if empty
+  ...(payload.min_stock !== undefined && { min_stock: payload.min_stock }),
+  ...(payload.has_expiry !== undefined && { has_expiry: payload.has_expiry }),
+});
+
+/**
+ * Transform frontend UpdateSkuRequest (camelCase) to backend payload (snake_case)
+ * Backend expects: { category_id?, sku_name?, barcode?, unit?, price?, min_stock?, has_expiry?, status? }
+ */
+export const transformUpdateSkuRequestToBackend = (payload: {
+  category_id?: number;
+  name?: string;
+  barcode?: string;
+  unit?: string;
+  price?: number;
+  min_stock?: number;
+  has_expiry?: boolean;
+  status?: SkuStatus;
+}): Record<string, unknown> => {
+  const result: Record<string, unknown> = {};
+  if (payload.category_id !== undefined) result.category_id = payload.category_id;
+  if (payload.name !== undefined) result.sku_name = payload.name; // Backend expects sku_name, not name
+  if (payload.unit !== undefined) result.unit = payload.unit;
+  if (payload.price !== undefined) result.price = payload.price;
+  if (payload.barcode !== undefined) result.barcode = payload.barcode; // Backend handles empty string → null
+  if (payload.min_stock !== undefined) result.min_stock = payload.min_stock;
+  if (payload.has_expiry !== undefined) result.has_expiry = payload.has_expiry;
+  if (payload.status !== undefined) result.status = payload.status;
   return result;
 };
 

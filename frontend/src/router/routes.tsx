@@ -11,7 +11,6 @@ import { UsersPage } from '@/pages/users/UsersPage';
 import { UserFormPage } from '@/pages/users/UserFormPage';
 import { CategoriesPage } from '@/pages/categories/CategoriesPage';
 import { SkusPage } from '@/pages/skus/SkusPage';
-import { SkuFormPage } from '@/pages/skus/SkuFormPage';
 import { CsvImportPage } from '@/pages/skus/CsvImportPage';
 import { GoodsReceiptsPage } from '@/pages/goods-receipts/GoodsReceiptsPage';
 import { GoodsReceiptFormPage } from '@/pages/goods-receipts/GoodsReceiptFormPage';
@@ -101,9 +100,7 @@ export const router = createBrowserRouter([
           { path: '/users/create', element: <UserFormPage /> },
           { path: '/users/:id/edit', element: <UserFormPage /> },
           { path: '/categories', element: <CategoriesPage /> },
-          { path: '/skus/create', element: <SkuFormPage /> },
-          { path: '/skus/:id/edit', element: <SkuFormPage /> },
-          { path: '/skus/import', element: <CsvImportPage /> },
+                    { path: '/skus/import', element: <CsvImportPage /> },
           // OWNER-specific shift routes - must come after CASHIER+OWNER group
           // to avoid /shifts/:id catching "pending" as an id
           { path: '/shifts/pending', element: <PendingApprovalsPage /> },

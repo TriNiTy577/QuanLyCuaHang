@@ -3,7 +3,7 @@ import { cn } from '@/utils/cn';
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
-  error?: boolean;
+  error?: string | boolean;
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
