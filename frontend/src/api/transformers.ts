@@ -387,7 +387,10 @@ export const transformBackendCsvConfirmResponse = (backend: {
 // Paginated Response Transformer
 // ============================================================================
 
-interface BackendPaginatedResponse<T> {
+// Backend may return different pagination formats
+// Standard: { data, total, page, size, total_pages }
+// Users list: { items, total } (no pagination info)
+interface BackendPaginatedResponseStandard<T> {
   data: T[];
   total: number;
   page: number;
@@ -395,16 +398,40 @@ interface BackendPaginatedResponse<T> {
   total_pages: number;
 }
 
+interface BackendPaginatedResponseSimple<T> {
+  items: T[];
+  total: number;
+}
+
+type BackendPaginatedResponse<T> = BackendPaginatedResponseStandard<T> | BackendPaginatedResponseSimple<T>;
+
 export const transformPaginatedResponse = <TBackend, TFrontend>(
   backend: BackendPaginatedResponse<TBackend>,
-  transformer: (item: TBackend) => TFrontend
-): PaginatedResponse<TFrontend> => ({
-  data: backend.data.map(transformer),
-  total: backend.total,
-  page: backend.page,
-  size: backend.size,
-  totalPages: backend.total_pages,
-});
+  transformer: (item: TBackend) => TFrontend,
+  requestParams?: { page?: number; size?: number }
+): PaginatedResponse<TFrontend> => {
+  // Handle simple format: { items, total }
+  if ('items' in backend) {
+    const page = requestParams?.page ?? 1;
+    const size = requestParams?.size ?? backend.items.length;
+    return {
+      data: backend.items.map(transformer),
+      total: backend.total,
+      page,
+      size,
+      totalPages: size > 0 ? Math.ceil(backend.total / size) : 1,
+    };
+  }
+
+  // Handle standard format: { data, total, page, size, total_pages }
+  return {
+    data: backend.data.map(transformer),
+    total: backend.total,
+    page: backend.page,
+    size: backend.size,
+    totalPages: backend.total_pages,
+  };
+};
 
 // ============================================================================
 // Generic snake_case to camelCase converter (for dynamic objects)

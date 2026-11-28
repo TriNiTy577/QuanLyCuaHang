@@ -166,15 +166,6 @@ export const MainLayout = () => {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-danger-600 border-danger-200 hover:bg-danger-50"
-              onClick={handleLogout}
-            >
-              <LogOutIcon className="h-4 w-4 mr-2" />
-              <span className="hidden sm:inline">Đăng xuất</span>
-            </Button>
           </div>
         </header>
 

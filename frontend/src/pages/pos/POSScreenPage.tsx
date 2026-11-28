@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
@@ -34,6 +34,7 @@ export const POSScreenPage = () => {
   const [cashGivenRaw, setCashGivenRaw] = useState<string>('');
   const user = useAuthStore((state) => state.user);
   const cashierName = user?.fullName || user?.username || '—';
+  const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   const cartTotal = 0;
   const cashGivenNumeric = Number(cashGivenRaw.replace(/[^\d]/g, '')) || 0;
@@ -42,6 +43,36 @@ export const POSScreenPage = () => {
   const isCashEnough = paymentMethod === 'qr' || cashGivenNumeric >= cartTotal;
 
   const displayedCashGiven = formatNumberWithSeparator(cashGivenRaw);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // F1 - Focus barcode input
+      if (e.key === 'F1') {
+        e.preventDefault();
+        barcodeInputRef.current?.focus();
+      }
+      // F9 - Trigger payment confirmation
+      if (e.key === 'F9') {
+        e.preventDefault();
+        if (!isCartEmpty && (paymentMethod === 'qr' || isCashEnough)) {
+          const paymentButton = document.querySelector('button[class*="bg-primary-600"]') as HTMLButtonElement;
+          paymentButton?.click();
+        }
+      }
+      // Escape - Clear focus / close modals
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const activeElement = document.activeElement;
+        if (activeElement && (activeElement.tagName === 'INPUT' || activeElement.tagName === 'BUTTON')) {
+          (activeElement as HTMLElement).blur();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isCartEmpty, isCashEnough, paymentMethod]);
 
   return (
     <div className="flex flex-col h-full">
@@ -69,7 +100,7 @@ export const POSScreenPage = () => {
       </div>
 
       {/* Main Content - 2 column layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left Column - Search & Cart */}
         <div className="lg:col-span-8 flex flex-col min-w-0">
           {/* Search row */}
@@ -78,6 +109,7 @@ export const POSScreenPage = () => {
               <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
               <Input
                 id="barcodeInput"
+                ref={barcodeInputRef}
                 placeholder="Quét mã vạch hoặc nhập tên sản phẩm... (F1 để focus)"
                 className="pl-10 pr-10 h-11 text-base bg-white"
                 autoFocus
@@ -94,7 +126,7 @@ export const POSScreenPage = () => {
           </div>
 
           {/* Cart Table */}
-          <Card className="flex flex-col min-h-[460px]">
+          <Card className="flex flex-col h-full min-h-[460px]">
             <CardHeader className="pb-3 border-b border-gray-100">
               <CardTitle className="flex items-center justify-between text-base">
                 <span>Giỏ hàng</span>
@@ -137,7 +169,7 @@ export const POSScreenPage = () => {
             <CardHeader className="pb-3 border-b border-gray-100">
               <CardTitle className="text-base font-semibold">Thanh toán</CardTitle>
             </CardHeader>
-            <CardContent className="pt-4 space-y-5">
+            <CardContent className="pt-4 space-y-4">
               {/* Order summary */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -187,7 +219,7 @@ export const POSScreenPage = () => {
                 <div className="space-y-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="cashInput" className="text-sm font-medium text-surface-900">
-                      Tiền khách đưa (đ)
+                      Tiền khách đưa
                     </Label>
                     <div className="relative">
                       <Input
@@ -196,7 +228,7 @@ export const POSScreenPage = () => {
                         placeholder="0"
                         value={displayedCashGiven}
                         onChange={(e) => setCashGivenRaw(e.target.value)}
-                        className="h-11 text-right text-base font-semibold pr-8 bg-white"
+                        className="h-11 text-right text-base font-semibold pr-8 bg-white border-gray-300 focus:border-primary-600"
                       />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-surface-400">
                         đ

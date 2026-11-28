@@ -3,7 +3,57 @@ import * as ToastPrimitive from '@radix-ui/react-toast';
 import { CheckCircleIcon, AlertCircleIcon, AlertTriangleIcon, InfoIcon, XIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-const ToastProvider = ToastPrimitive.Provider;
+interface ToastItem {
+  id: string;
+  title: string;
+  description: string;
+  variant?: 'default' | 'success' | 'error' | 'warning' | 'info';
+  open: boolean;
+}
+
+interface ToastContextValue {
+  toasts: ToastItem[];
+  toast: (props: { title: string; description: string; variant?: 'default' | 'success' | 'error' | 'warning' | 'info' }) => void;
+  dismiss: (id: string) => void;
+}
+
+const ToastContext = React.createContext<ToastContextValue | null>(null);
+
+export { ToastContext };
+
+export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
+  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+
+  const toast = React.useCallback(
+    ({ title, description, variant = 'default' }: { title: string; description: string; variant?: 'default' | 'success' | 'error' | 'warning' | 'info' }) => {
+      const id = Math.random().toString(36).substring(2, 9);
+      setToasts((prev) => [...prev, { id, title, description, variant, open: true }]);
+
+      setTimeout(() => {
+        setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, open: false } : t)));
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, 300);
+      }, 5000);
+    },
+    []
+  );
+
+  const dismiss = React.useCallback((id: string) => {
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, open: false } : t)));
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 300);
+  }, []);
+
+  return (
+    <ToastContext.Provider value={{ toasts, toast, dismiss }}>
+      <ToastPrimitive.Provider>
+        {children}
+      </ToastPrimitive.Provider>
+    </ToastContext.Provider>
+  );
+};
 
 const ToastViewport = React.forwardRef<
   React.ElementRef<typeof ToastPrimitive.Viewport>,
@@ -27,7 +77,7 @@ interface ToastProps extends React.ComponentPropsWithoutRef<typeof ToastPrimitiv
 const Toast = React.forwardRef<
   React.ElementRef<typeof ToastPrimitive.Root>,
   ToastProps
->(({ className, variant = 'default', ...props }, ref) => {
+>(({ className, variant = 'default', children, ...props }, ref) => {
   const iconMap = {
     default: null,
     success: <CheckCircleIcon className="h-5 w-5 text-success-600" />,
@@ -48,7 +98,7 @@ const Toast = React.forwardRef<
     <ToastPrimitive.Root
       ref={ref}
       className={cn(
-        'group pointer-events-auto relative flex w-full items-center justify-between space-x-4 overflow-hidden rounded-md border p-6 pr-8 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full',
+        'group pointer-events-auto relative flex w-full items-center justify-between space-x-4 overflow-hidden rounded-md border p-4 pr-8 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full',
         bgMap[variant],
         className
       )}
@@ -56,10 +106,7 @@ const Toast = React.forwardRef<
     >
       <div className="flex items-center gap-3">
         {iconMap[variant]}
-        <div className="flex flex-col">
-          <ToastPrimitive.Title className="text-sm font-semibold" />
-          <ToastPrimitive.Description className="text-sm opacity-90" />
-        </div>
+        {children}
       </div>
       <ToastPrimitive.Close className="flex-shrink-0 rounded-md p-1 transition-opacity hover:bg-surface-200 focus:outline-none focus:ring-2 focus:ring-surface-400 group-hover:opacity-100">
         <XIcon className="h-4 w-4" />
@@ -122,21 +169,41 @@ const ToastAction = React.forwardRef<
 ));
 ToastAction.displayName = ToastPrimitive.Action.displayName;
 
-const Toaster = () => (
-  <ToastProvider>
-    <ToastViewport />
-  </ToastProvider>
-);
+export const Toaster = () => {
+  const context = React.useContext(ToastContext);
+  if (!context) return null;
+
+  const { toasts, dismiss } = context;
+
+  return (
+    <>
+      {toasts.map(({ id, title, description, variant, open }) => (
+        <Toast
+          key={id}
+          variant={variant}
+          open={open}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) dismiss(id);
+          }}
+        >
+          <div className="grid gap-1">
+            {title && <ToastTitle>{title}</ToastTitle>}
+            {description && <ToastDescription>{description}</ToastDescription>}
+          </div>
+        </Toast>
+      ))}
+      <ToastViewport />
+    </>
+  );
+};
 
 export {
   type ToastProps,
   type ToastActionElement,
-  ToastProvider,
   ToastViewport,
   Toast,
   ToastTitle,
   ToastDescription,
   ToastClose,
   ToastAction,
-  Toaster,
 };
