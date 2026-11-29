@@ -154,6 +154,9 @@ export interface GoodsReceipt {
   lines: GoodsReceiptLine[];
   createdAt: string;
   confirmedAt?: string;
+  // For list view (no lines populated), use pre-calculated totals from backend
+  lineCount?: number;
+  totalQty?: number;
 }
 
 export interface CreateGoodsReceiptRequest {

@@ -13,6 +13,7 @@ import type {
   GoodsReceipt,
   GoodsReceiptLine,
   CreateGoodsReceiptRequest,
+  UpdateGoodsReceiptRequest,
   InventoryItem,
   InventoryBatch,
   Shift,
@@ -186,46 +187,71 @@ export const transformUpdateSkuRequestToBackend = (payload: {
 // Goods Receipt Transformers
 // ============================================================================
 
+// Backend getReceiptById returns:
+// { receipt_id, delivery_note_no, status, created_by, created_by_name, created_at, confirmed_at, lines: [...] }
+// Backend listReceipts returns (no lines):
+// { receipt_id, delivery_note_no, status, created_by, created_by_name, line_count, total_qty, created_at, confirmed_at }
+// NOTE: Backend does NOT return received_at, and lines do NOT have unit_price
+
 interface BackendGoodsReceipt {
-  id: number;
+  receipt_id: number;
   delivery_note_no: string;
   status: 'DRAFT' | 'CONFIRMED';
-  received_at: string;
-  created_by: BackendUser;
-  lines: BackendGoodsReceiptLine[];
+  created_by: number; // user_id
+  created_by_name: string;
   created_at: string;
   confirmed_at?: string;
+  line_count?: number;  // from listReceipts
+  total_qty?: number;   // from listReceipts
+  lines?: BackendGoodsReceiptLine[];
 }
 
 interface BackendGoodsReceiptLine {
-  id: number;
+  line_id: number;
   sku_id: number;
   sku_name: string;
-  sku_barcode: string | null;
+  barcode: string | null;
+  internal_code: string;
+  unit: string;
+  has_expiry: boolean;
+  batch_id: number | null;
   quantity: number;
+  expiry_date: string | null;
   unit_price: number;
-  expiry_date?: string;
 }
 
 export const transformBackendGoodsReceipt = (backend: BackendGoodsReceipt): GoodsReceipt => ({
-  id: backend.id,
+  id: backend.receipt_id,
   deliveryNoteNo: backend.delivery_note_no,
   status: backend.status,
-  receivedAt: backend.received_at,
-  createdBy: transformBackendUser(backend.created_by),
-  lines: backend.lines.map(transformBackendGoodsReceiptLine),
+  // Backend doesn't return received_at, use created_at as fallback
+  receivedAt: backend.created_at,
+  createdBy: {
+    id: backend.created_by,
+    userId: backend.created_by,
+    username: '',
+    fullName: backend.created_by_name,
+    roles: [],
+    status: 'ACTIVE' as const,
+    createdAt: '',
+  },
+  lines: (backend.lines ?? []).map(transformBackendGoodsReceiptLine),
   createdAt: backend.created_at,
   confirmedAt: backend.confirmed_at,
+  // For list view (no lines), use pre-calculated totals from backend
+  lineCount: backend.line_count,
+  totalQty: backend.total_qty,
 });
 
 export const transformBackendGoodsReceiptLine = (backend: BackendGoodsReceiptLine): GoodsReceiptLine => ({
-  id: backend.id,
+  id: backend.line_id,
   skuId: backend.sku_id,
   skuName: backend.sku_name,
-  skuBarcode: backend.sku_barcode,
+  // Combine barcode and internal_code for display
+  skuBarcode: backend.barcode ?? backend.internal_code ?? '-',
   quantity: backend.quantity,
   unitPrice: backend.unit_price,
-  expiryDate: backend.expiry_date,
+  expiryDate: backend.expiry_date ?? undefined,
 });
 
 export const transformGoodsReceiptToBackend = (receipt: CreateGoodsReceiptRequest): Record<string, unknown> => ({
@@ -238,6 +264,21 @@ export const transformGoodsReceiptToBackend = (receipt: CreateGoodsReceiptReques
     expiry_date: line.expiry_date,
   })),
 });
+
+export const transformUpdateGoodsReceiptToBackend = (receipt: UpdateGoodsReceiptRequest): Record<string, unknown> => {
+  const result: Record<string, unknown> = {};
+  if (receipt.delivery_note_no !== undefined) result.delivery_note_no = receipt.delivery_note_no;
+  if (receipt.received_at !== undefined) result.received_at = receipt.received_at;
+  if (receipt.lines !== undefined) {
+    result.lines = receipt.lines.map((line: { sku_id: number; quantity: number; unit_price: number; expiry_date?: string }) => ({
+      sku_id: line.sku_id,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      expiry_date: line.expiry_date,
+    }));
+  }
+  return result;
+};
 
 // ============================================================================
 // Inventory Transformers
@@ -279,8 +320,10 @@ export const transformBackendInventoryItem = (backend: BackendInventoryItem): In
 export const transformBackendInventoryBatch = (backend: BackendInventoryBatch): InventoryBatch => ({
   batchId: backend.batch_id,
   expiryDate: backend.expiry_date,
-  qtyOnHand: backend.qty_on_hand,
-  availableQty: backend.available_qty,
+  // Fallback chain: available_qty -> qty_on_hand -> 0
+  // Backend may omit available_qty for some edge cases
+  qtyOnHand: backend.qty_on_hand ?? 0,
+  availableQty: backend.available_qty ?? backend.qty_on_hand ?? 0,
   isExpired: backend.is_expired,
   isNearExpiry: backend.is_near_expiry,
 });
@@ -460,7 +503,7 @@ export const transformBackendCsvConfirmResponse = (backend: {
 
 // Backend may return different pagination formats
 // Standard: { data, total, page, size, total_pages }
-// Users list: { items, total } (no pagination info)
+// Simple (goods-receipts, inventory): { items, total } (no pagination info)
 interface BackendPaginatedResponseStandard<T> {
   data: T[];
   total: number;
@@ -481,26 +524,37 @@ export const transformPaginatedResponse = <TBackend, TFrontend>(
   transformer: (item: TBackend) => TFrontend,
   requestParams?: { page?: number; size?: number }
 ): PaginatedResponse<TFrontend> => {
-  // Handle simple format: { items, total }
+  // Handle simple format: { items, total } - used by goods-receipts and inventory endpoints
   if ('items' in backend) {
     const page = requestParams?.page ?? 1;
     const size = requestParams?.size ?? backend.items.length;
+    // Ensure size > 0 to avoid division by zero
+    const safeSize = size > 0 ? size : 1;
     return {
       data: backend.items.map(transformer),
       total: backend.total,
       page,
       size,
-      totalPages: size > 0 ? Math.ceil(backend.total / size) : 1,
+      totalPages: Math.max(1, Math.ceil(backend.total / safeSize)),
     };
   }
 
   // Handle standard format: { data, total, page, size, total_pages }
+  // Guard against missing or invalid fields
+  const data = Array.isArray(backend.data) ? backend.data : [];
+  const total = typeof backend.total === 'number' && backend.total >= 0 ? backend.total : 0;
+  const page = typeof backend.page === 'number' && backend.page >= 1 ? backend.page : 1;
+  const size = typeof backend.size === 'number' && backend.size >= 1 ? backend.size : data.length || 1;
+  const totalPages = typeof backend.total_pages === 'number' && backend.total_pages >= 1
+    ? backend.total_pages
+    : Math.max(1, Math.ceil(total / size));
+
   return {
-    data: backend.data.map(transformer),
-    total: backend.total,
-    page: backend.page,
-    size: backend.size,
-    totalPages: backend.total_pages,
+    data: data.map(transformer),
+    total,
+    page,
+    size,
+    totalPages,
   };
 };
 

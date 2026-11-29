@@ -1,40 +1,430 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { useState, useMemo } from 'react';
+import { SearchIcon, ChevronDownIcon, ChevronUpIcon, AlertTriangleIcon, CheckCircleIcon, ClockIcon, RotateCcwIcon, FilterIcon } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useInventory } from '@/api/inventory';
+import type { InventoryItem, InventoryBatch } from '@/types/api';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/DropdownMenu';
+
+type ExpiryFilter = 'all' | 'near_expiry' | 'expired';
+
+// Client-side expiry computation helper - always compute locally for accuracy
+// ≤30 days = near expiry (matching backend category.near_expiry_days default of 30)
+const getBatchExpiryInfo = (batch: InventoryBatch): { isExpired: boolean; isNearExpiry: boolean; diffDays: number } => {
+  if (!batch.expiryDate) {
+    return { isExpired: false, isNearExpiry: false, diffDays: 9999 };
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayStart = today.getTime();
+  const expiry = new Date(batch.expiryDate + 'T00:00:00').getTime();
+  const diffDays = Math.ceil((expiry - todayStart) / (1000 * 60 * 60 * 24));
+
+  const isExpired = diffDays < 0;
+  const isNearExpiry = !isExpired && diffDays <= 30;
+
+  return { isExpired, isNearExpiry, diffDays };
+};
+
+const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
+  const { isExpired, isNearExpiry, diffDays } = getBatchExpiryInfo(batch);
+
+  if (!batch.expiryDate) {
+    return (
+      <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700">
+        <CheckCircleIcon className="h-3 w-3 mr-1" />
+        Không HSD
+      </Badge>
+    );
+  }
+
+  if (isExpired) {
+    return (
+      <Badge variant="danger" className="bg-danger-50 border-danger-200 text-danger-700">
+        <AlertTriangleIcon className="h-3 w-3 mr-1" />
+        Đã hết hạn ({batch.expiryDate})
+      </Badge>
+    );
+  }
+
+  if (isNearExpiry) {
+    return (
+      <Badge variant="warning" className="bg-amber-50 border-amber-300 text-amber-700">
+        <ClockIcon className="h-3 w-3 mr-1" />
+        {batch.expiryDate} (còn {diffDays} ngày)
+      </Badge>
+    );
+  }
+
+  return (
+    <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700">
+      <CheckCircleIcon className="h-3 w-3 mr-1" />
+      {batch.expiryDate} ({diffDays} ngày)
+    </Badge>
+  );
+};
+
+const getBatchRowClass = (batch: InventoryBatch): string => {
+  const { isExpired, isNearExpiry } = getBatchExpiryInfo(batch);
+  if (isExpired) {
+    return 'bg-danger-50/60';
+  }
+  if (isNearExpiry) {
+    return 'bg-amber-50/50';
+  }
+  return '';
+};
+
+const getFilterLabel = (filter: ExpiryFilter): string => {
+  switch (filter) {
+    case 'near_expiry':
+      return 'Sắp hết hạn (≤ 30 ngày)';
+    case 'expired':
+      return 'Đã hết hạn';
+    default:
+      return 'Tất cả';
+  }
+};
 
 export const InventoryPage = () => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [page, setPage] = useState(1);
+  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>('all');
+  const pageSize = 50;
+  const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
+
+  const { data: inventoryData, isLoading, isError, refetch } = useInventory(searchTerm, page, pageSize);
+
+  const handleReset = () => {
+    setSearchTerm('');
+    setExpiryFilter('all');
+    setPage(1);
+    refetch();
+  };
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+  };
+
+  const handleFilterChange = (filter: ExpiryFilter) => {
+    setExpiryFilter(filter);
+    setPage(1);
+  };
+
+  const toggleExpand = (skuId: number) => {
+    const newExpanded = new Set(expandedRows);
+    if (newExpanded.has(skuId)) {
+      newExpanded.delete(skuId);
+    } else {
+      newExpanded.add(skuId);
+    }
+    setExpandedRows(newExpanded);
+  };
+
+  const isExpanded = (skuId: number) => expandedRows.has(skuId);
+
+  // Filter data based on expiry filter (client-side filtering)
+  const filteredItems = useMemo(() => {
+    if (!inventoryData?.data) return [];
+    return inventoryData.data.filter(item => {
+      if (expiryFilter === 'all') return true;
+      if (expiryFilter === 'expired') {
+        return item.batches.some(b => getBatchExpiryInfo(b).isExpired && b.qtyOnHand > 0);
+      }
+      if (expiryFilter === 'near_expiry') {
+        return item.batches.some(b => {
+          const info = getBatchExpiryInfo(b);
+          return info.isNearExpiry && !info.isExpired && b.qtyOnHand > 0;
+        });
+      }
+      return true;
+    });
+  }, [inventoryData?.data, expiryFilter]);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-surface-900">Kiểm kho & Tồn kho</h1>
-        <p className="text-surface-500">Theo dõi số lượng tồn kho theo lô (FEFO)</p>
+      <div className="flex items-center justify-between mt-2">
+        <div>
+          <h1 className="text-2xl font-bold text-surface-900">Kiểm kho & Tồn kho</h1>
+          <p className="text-surface-500">Theo dõi số lượng tồn kho theo lô (FEFO)</p>
+        </div>
       </div>
+
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Danh sách tồn kho</CardTitle>
-          <Input placeholder="Tìm kiếm mã, tên sản phẩm..." className="w-64" />
+        <CardHeader className="pb-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <CardTitle>Danh sách tồn kho ({filteredItems.length})</CardTitle>
+            <div className="flex items-center gap-2">
+              <div className="relative w-64">
+                <SearchIcon className="absolute left-2.5 top-2.5 h-4 w-4 text-surface-400" />
+                <Input
+                  placeholder="Tìm kiếm mã, tên sản phẩm, mã vạch..."
+                  className="pl-9"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && setPage(1)}
+                />
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="gap-2">
+                    <FilterIcon className="h-4 w-4" />
+                    <span>{getFilterLabel(expiryFilter)}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onClick={() => handleFilterChange('all')} className={expiryFilter === 'all' ? 'bg-primary-50 text-primary-700' : ''}>
+                    <CheckCircleIcon className="h-4 w-4 mr-2 text-green-600" />
+                    Tất cả
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleFilterChange('near_expiry')} className={expiryFilter === 'near_expiry' ? 'bg-primary-50 text-primary-700' : ''}>
+                    <ClockIcon className="h-4 w-4 mr-2 text-amber-600" />
+                    Sắp hết hạn (≤ 30 ngày)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleFilterChange('expired')} className={expiryFilter === 'expired' ? 'bg-primary-50 text-primary-700' : ''}>
+                    <AlertTriangleIcon className="h-4 w-4 mr-2 text-danger-600" />
+                    Đã hết hạn
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
+                <RotateCcwIcon className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Mã</TableHead>
-                <TableHead>Mã vạch</TableHead>
-                <TableHead>Tên sản phẩm</TableHead>
-                <TableHead>ĐVT</TableHead>
-                <TableHead className="text-right">Tổng tồn</TableHead>
-                <TableHead className="text-right">Có sẵn</TableHead>
-                <TableHead>Chi tiết lô</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell colSpan={7} className="text-center text-surface-500 py-8">
-                  Chưa có dữ liệu - Phase 0 placeholder
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[60px]">STT</TableHead>
+                  <TableHead className="min-w-[120px]">Mã nội bộ</TableHead>
+                  <TableHead className="min-w-[120px]">Mã vạch</TableHead>
+                  <TableHead>Tên sản phẩm</TableHead>
+                  <TableHead className="w-[80px] text-center">ĐVT</TableHead>
+                  <TableHead className="w-[100px] text-right">Tổng tồn</TableHead>
+                  <TableHead className="w-[100px] text-right">Có sẵn</TableHead>
+                  <TableHead className="w-[140px]">Trạng thái</TableHead>
+                  <TableHead className="w-[50px] text-center"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell><Skeleton className="h-4 w-12" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-28" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-40" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                      <TableCell><Skeleton className="h-5 w-28" /></TableCell>
+                      <TableCell><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
+                    </TableRow>
+                  ))
+                ) : isError ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="text-center text-destructive py-8">
+                      <div className="space-y-2">
+                        <p>Đã có lỗi khi tải dữ liệu.</p>
+                        <p className="text-sm font-mono text-surface-600">
+                          {(() => {
+                            const err = (inventoryData as { error?: unknown })?.error ??
+                              (() => {
+                                try {
+                                  return (inventoryData as { fetchStatus?: string; error?: unknown }).error;
+                                } catch {
+                                  return undefined;
+                                }
+                              })();
+                            const e = err as {
+                              response?: { status?: number; data?: { message?: string; code?: string } };
+                              message?: string;
+                            };
+                            if (e?.response) {
+                              return `HTTP ${e.response.status}: ${e.response.data?.message ?? e.response.data?.code ?? 'Unknown error'}`;
+                            }
+                            return e?.message ?? 'Unknown error';
+                          })()}
+                        </p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : filteredItems.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="text-center text-surface-500 py-8">
+                      Không tìm thấy sản phẩm nào.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredItems.map((item: InventoryItem, index) => {
+                    const itemIndex = (page - 1) * pageSize + index + 1;
+                    const expanded = isExpanded(item.skuId);
+                    const hasExpiry = item.hasExpiry;
+                    const hasExpiredBatches = item.batches.some(b => getBatchExpiryInfo(b).isExpired && b.qtyOnHand > 0);
+                    const hasNearExpiryBatches = item.batches.some(b => {
+                      const info = getBatchExpiryInfo(b);
+                      return info.isNearExpiry && !info.isExpired && b.qtyOnHand > 0;
+                    });
+
+                    return (
+                      <>
+                        <TableRow
+                          className={expanded ? 'bg-primary-50' : ''}
+                          onClick={() => toggleExpand(item.skuId)}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <TableCell className="text-surface-500 font-mono text-sm">{itemIndex}</TableCell>
+                          <TableCell className="font-mono text-sm text-surface-700">{item.internalCode}</TableCell>
+                          <TableCell className="font-mono text-sm text-surface-600">{item.barcode ?? '-'}</TableCell>
+                          <TableCell className="font-medium text-surface-900">{item.skuName}</TableCell>
+                          <TableCell className="text-center text-surface-600">{item.unit}</TableCell>
+                          <TableCell className="text-right font-medium text-surface-900">{item.totalQty}</TableCell>
+                          <TableCell className="text-right font-medium text-primary-600">{item.availableQty}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              {hasExpiry && (
+                                <>
+                                  {hasExpiredBatches && (
+                                    <Badge variant="danger" className="bg-danger-50 border-danger-200 text-danger-700 text-[10px]">
+                                      <AlertTriangleIcon className="h-2.5 w-2.5 mr-0.5" />
+                                      Hết hạn
+                                    </Badge>
+                                  )}
+                                  {hasNearExpiryBatches && !hasExpiredBatches && (
+                                    <Badge variant="warning" className="bg-amber-50 border-amber-300 text-amber-700 text-[10px]">
+                                      <ClockIcon className="h-2.5 w-2.5 mr-0.5" />
+                                      Cận hạn
+                                    </Badge>
+                                  )}
+                                  {!hasExpiredBatches && !hasNearExpiryBatches && (
+                                    <Badge variant="success" className="bg-green-50 border-green-300 text-green-700 text-[10px]">
+                                      <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
+                                      An toàn
+                                    </Badge>
+                                  )}
+                                </>
+                              )}
+                              {!hasExpiry && (
+                                <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700 text-[10px]">
+                                  <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
+                                  Không HSD
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            {item.batches.length > 0 && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleExpand(item.skuId);
+                                }}
+                              >
+                                {expanded ? (
+                                  <ChevronUpIcon className="h-4 w-4" />
+                                ) : (
+                                  <ChevronDownIcon className="h-4 w-4" />
+                                )}
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+
+                        {expanded && item.batches.length > 0 && (
+                          <TableRow>
+                            <TableCell colSpan={9} className="p-0">
+                              <div className="bg-surface-50 border-t">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow className="text-xs text-surface-500">
+                                      <TableHead className="w-[60px]"></TableHead>
+                                      <TableHead className="min-w-[140px]">Hạn sử dụng</TableHead>
+                                      <TableHead className="w-[100px] text-right">Tồn kho</TableHead>
+                                      <TableHead className="w-[100px] text-right">Có sẵn</TableHead>
+                                      <TableHead className="w-[140px]">Trạng thái</TableHead>
+                                      <TableHead></TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {item.batches
+                                      .slice()
+                                      .sort((a, b) => {
+                                        // FEFO: null expiry last, then earliest first
+                                        if (!a.expiryDate && !b.expiryDate) return 0;
+                                        if (!a.expiryDate) return 1;
+                                        if (!b.expiryDate) return -1;
+                                        return new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime();
+                                      })
+                                      .map((batch, batchIndex) => (
+                                        <TableRow key={batch.batchId} className={`border-t border-surface-200 ${getBatchRowClass(batch)}`}>
+                                          <TableCell className="text-surface-500 font-mono text-xs">{batchIndex + 1}</TableCell>
+                                          <TableCell className="font-mono text-sm">
+                                            {batch.expiryDate ?? 'Không HSD'}
+                                          </TableCell>
+                                          <TableCell className="text-right text-surface-700">{batch.qtyOnHand}</TableCell>
+                                          <TableCell className="text-right font-medium text-primary-600">{batch.availableQty ?? batch.qtyOnHand ?? 0}</TableCell>
+                                          <TableCell>
+                                            <ExpiryBadge batch={batch} />
+                                          </TableCell>
+                                          <TableCell></TableCell>
+                                        </TableRow>
+                                      ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+
+            {/* Pagination */}
+            {inventoryData && inventoryData.totalPages > 1 && (
+              <div className="flex items-center justify-between mt-4 pt-4 border-t">
+                <div className="text-sm text-surface-500">
+                  Trang {inventoryData.page} / {inventoryData.totalPages} — Tổng {inventoryData.total} sản phẩm
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(inventoryData.page - 1)}
+                    disabled={inventoryData.page === 1}
+                  >
+                    Trước
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(inventoryData.page + 1)}
+                    disabled={inventoryData.page === inventoryData.totalPages}
+                  >
+                    Sau
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
     </div>
