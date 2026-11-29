@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { PlusIcon, SearchIcon, RotateCcwIcon, Edit2Icon, EyeIcon, MoreHorizontalIcon } from 'lucide-react';
+import { PlusIcon, SearchIcon, RotateCcwIcon, Edit2Icon, EyeIcon, MoreHorizontalIcon, FilterIcon, CheckCircleIcon, ClockIcon } from 'lucide-react';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
@@ -14,19 +14,34 @@ import { formatDateTime } from '@/utils/format';
 import { Link } from 'react-router';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/DropdownMenu';
 
+type ReceiptStatusFilter = 'ALL' | 'DRAFT' | 'CONFIRMED';
+
+const getStatusFilterLabel = (filter: ReceiptStatusFilter): string => {
+  switch (filter) {
+    case 'DRAFT':
+      return 'Nháp';
+    case 'CONFIRMED':
+      return 'Đã xác nhận';
+    default:
+      return 'Tất cả';
+  }
+};
+
 export const GoodsReceiptsPage = () => {
   const { user } = useAuthStore();
   const roles = user?.roles ?? [];
   const isOwnerOrWarehouse = canWrite(roles, 'receipts');
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<ReceiptStatusFilter>('ALL');
   const pageSize = 20;
 
-  const { data: receiptsData, isLoading, isError, error, refetch } = useGoodsReceipts(page, pageSize);
+  const { data: receiptsData, isLoading, isError, error, refetch } = useGoodsReceipts(page, pageSize, searchTerm, statusFilter);
   const confirmMutation = useConfirmGoodsReceipt();
 
   const handleReset = () => {
     setSearchTerm('');
+    setStatusFilter('ALL');
     setPage(1);
     refetch();
   };
@@ -35,10 +50,9 @@ export const GoodsReceiptsPage = () => {
     setPage(newPage);
   };
 
-  const handleConfirm = async (id: number) => {
-    if (!window.confirm('Xác nhận phiếu nhập này? Hành động này không thể hoàn tác.')) return;
+  const handleConfirm = async (receiptId: number) => {
     try {
-      await confirmMutation.mutateAsync(id);
+      await confirmMutation.mutateAsync(receiptId);
     } catch {
       // Error handled by mutation
     }
@@ -78,6 +92,26 @@ export const GoodsReceiptsPage = () => {
     return { totalLines, totalQty, totalAmount };
   };
 
+  // Client-side filtering for status and search term
+  // Backend API only supports page/size params, so filtering is done locally
+  const filteredReceipts = useMemo(() => {
+    if (!receiptsData?.data) return [];
+    return receiptsData.data.filter((receipt: GoodsReceipt) => {
+      // Status filter
+      if (statusFilter !== 'ALL' && receipt.status !== statusFilter) {
+        return false;
+      }
+      // Search term filter (case-insensitive on deliveryNoteNo)
+      if (searchTerm.trim() !== '') {
+        const term = searchTerm.trim().toLowerCase();
+        if (!receipt.deliveryNoteNo.toLowerCase().includes(term)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [receiptsData?.data, statusFilter, searchTerm]);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -98,18 +132,58 @@ export const GoodsReceiptsPage = () => {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <CardTitle>Danh sách phiếu nhập ({receiptsData?.total || 0})</CardTitle>
+            <CardTitle>Danh sách phiếu nhập ({filteredReceipts.length} / {receiptsData?.total || 0})</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+              <div className="relative w-64">
                 <SearchIcon className="absolute left-2.5 top-2.5 h-4 w-4 text-surface-400" />
                 <Input
                   placeholder="Tìm kiếm số chứng từ..."
-                  className="w-64 pl-9"
+                  className="pl-9"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && setPage(1)}
                 />
               </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="gap-2">
+                    <FilterIcon className="h-4 w-4" />
+                    <span>{getStatusFilterLabel(statusFilter)}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setStatusFilter('ALL');
+                      setPage(1);
+                    }}
+                    className={statusFilter === 'ALL' ? 'bg-primary-50 text-primary-700' : ''}
+                  >
+                    <CheckCircleIcon className="h-4 w-4 mr-2 text-green-600" />
+                    Tất cả
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setStatusFilter('DRAFT');
+                      setPage(1);
+                    }}
+                    className={statusFilter === 'DRAFT' ? 'bg-primary-50 text-primary-700' : ''}
+                  >
+                    <ClockIcon className="h-4 w-4 mr-2 text-amber-600" />
+                    Nháp
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setStatusFilter('CONFIRMED');
+                      setPage(1);
+                    }}
+                    className={statusFilter === 'CONFIRMED' ? 'bg-primary-50 text-primary-700' : ''}
+                  >
+                    <CheckCircleIcon className="h-4 w-4 mr-2 text-green-600" />
+                    Đã xác nhận
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
                 <RotateCcwIcon className="h-4 w-4" />
               </Button>
@@ -165,14 +239,14 @@ export const GoodsReceiptsPage = () => {
                       </div>
                     </TableCell>
                   </TableRow>
-                ) : receiptsData?.data.length === 0 ? (
+                ) : filteredReceipts.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center text-surface-500 py-8">
                       Không tìm thấy phiếu nhập nào.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  receiptsData!.data.map((receipt: GoodsReceipt, index) => {
+                  filteredReceipts.map((receipt: GoodsReceipt, index) => {
                     const itemIndex = (page - 1) * pageSize + index + 1;
                     const totals = getReceiptTotals(receipt);
                     return (

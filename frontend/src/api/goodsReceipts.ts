@@ -89,14 +89,18 @@ export const goodsReceiptsQueryKeys = {
 
 /**
  * Hook to fetch paginated goods receipts list
+ * Backend only supports page/size params, so filtering is done client-side
+ * searchTerm and statusFilter are added to queryKey for cache separation when filters change
  */
 export const useGoodsReceipts = (
   page = 1,
   size = 20,
+  searchTerm = '',
+  statusFilter: 'ALL' | 'DRAFT' | 'CONFIRMED' = 'ALL',
   options?: Omit<UseQueryOptions<PaginatedResponse<GoodsReceipt>, Error>, 'queryKey' | 'queryFn'>
 ) => {
   return useQuery({
-    queryKey: goodsReceiptsQueryKeys.list(page, size),
+    queryKey: [...goodsReceiptsQueryKeys.list(page, size), { searchTerm, statusFilter }],
     queryFn: () => goodsReceiptsApi.getGoodsReceipts(page, size),
     ...options,
   });

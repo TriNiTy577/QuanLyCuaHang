@@ -435,7 +435,7 @@ final class InventoryService
         }
 
         $lStmt = $this->pdo->prepare("
-            SELECT l.*, s.sku_name, s.barcode, s.internal_code, s.unit, s.has_expiry
+            SELECT l.*, s.sku_name, s.barcode, s.internal_code, s.unit, s.has_expiry, s.price AS unit_price
             FROM goods_receipt_line l
             JOIN sku s ON s.sku_id = l.sku_id
             WHERE l.receipt_id = ?
@@ -453,6 +453,7 @@ final class InventoryService
             'batch_id'      => $l['batch_id'] !== null ? (int)$l['batch_id'] : null,
             'quantity'      => (int)$l['quantity'],
             'expiry_date'   => $l['expiry_date'],
+            'unit_price'    => (int)$l['unit_price'],
         ], $lStmt->fetchAll());
 
         return [

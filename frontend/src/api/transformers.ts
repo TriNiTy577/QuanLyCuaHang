@@ -250,7 +250,7 @@ export const transformBackendGoodsReceiptLine = (backend: BackendGoodsReceiptLin
   // Combine barcode and internal_code for display
   skuBarcode: backend.barcode ?? backend.internal_code ?? '-',
   quantity: backend.quantity,
-  unitPrice: backend.unit_price,
+  unitPrice: backend.unit_price ?? 0,
   expiryDate: backend.expiry_date ?? undefined,
 });
 

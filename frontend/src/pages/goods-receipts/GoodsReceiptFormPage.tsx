@@ -384,7 +384,7 @@ export const GoodsReceiptFormPage = () => {
   };
 
   const lineTotal = (line: LineFormValues) => {
-    return line.quantity * line.unit_price;
+    return (line.quantity ?? 0) * (line.unit_price ?? 0);
   };
 
   const subtotal = watchedLines.reduce((sum, line) => sum + lineTotal(line), 0);
