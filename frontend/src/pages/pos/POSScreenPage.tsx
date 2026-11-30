@@ -63,7 +63,8 @@ export const POSScreenPage = () => {
 
   // Current order from query cache
   const currentOrder = queryClient.getQueryData<Order | null>(['orders', 'current']);
-  const order = currentOrder ?? { id: 0, status: 'OPEN', items: [], payments: [], total: 0, subtotal: 0, refCode: '', shiftId: 0, createdAt: '' };
+  const order: Order = currentOrder ?? { id: 0, orderId: 0, status: 'OPEN', items: [], payments: [], total: 0, subtotal: 0, refCode: '', shiftId: 0, createdAt: '' };
+  const orderItems = Array.isArray(order.items) ? order.items : [];
 
   // Mutations
   const addItemMutation = useAddOrderItem();
@@ -103,60 +104,59 @@ export const POSScreenPage = () => {
     }
   }, [currentOrder, createOrderMutation.isPending, createOrderMutation]);
 
-  // Audio beep generator for barcode scanning
-  const playBeep = () => {
-    try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const oscillator = audioCtx.createOscillator();
-      const gainNode = audioCtx.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 note
-      gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
-      oscillator.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
-      oscillator.start();
-      oscillator.stop(audioCtx.currentTime + 0.15);
-    } catch {
-      // AudioContext might not be allowed without user gesture or unsupported
+  const ensureOrderAndAdd = async (addItemFn: (orderId: number | string) => Promise<void>) => {
+    let activeOrderId = order.id;
+    if (!activeOrderId || activeOrderId === 0) {
+      try {
+        const newOrder = await createOrderMutation.mutateAsync();
+        activeOrderId = newOrder.id;
+      } catch (error: any) {
+        toast({
+          title: 'Lỗi',
+          description: error.message || 'Không thể tạo đơn hàng mới',
+          variant: 'error',
+        });
+        return;
+      }
     }
+    await addItemFn(activeOrderId);
   };
 
   const addItemToOrder = useCallback(async (code: string) => {
-    if (!order.id || order.id === 0) return;
-    try {
-      await addItemMutation.mutateAsync({ orderId: order.id, data: { code, quantity: 1 } });
-      playBeep();
-      setSearchQuery('');
-      setIsDropdownOpen(false);
-      barcodeInputRef.current?.focus();
-    } catch (error: any) {
-      console.error('Failed to add item:', error);
-      toast({
-        title: 'Lỗi',
-        description: error.message || 'Không thể thêm sản phẩm',
-        variant: 'error',
-      });
-    }
-  }, [order.id, addItemMutation, toast]);
+    await ensureOrderAndAdd(async (activeOrderId) => {
+      try {
+        await addItemMutation.mutateAsync({ orderId: activeOrderId, data: { code, quantity: 1 } });
+        setSearchQuery('');
+        setIsDropdownOpen(false);
+        barcodeInputRef.current?.focus();
+      } catch (error: any) {
+        console.error('Failed to add item:', error);
+        toast({
+          title: 'Lỗi',
+          description: error.message || 'Không thể thêm sản phẩm',
+          variant: 'error',
+        });
+      }
+    });
+  }, [order.id, addItemMutation, createOrderMutation, toast]);
 
   const addSkuIdToOrder = useCallback(async (skuId: number) => {
-    if (!order.id || order.id === 0) return;
-    try {
-      await addItemMutation.mutateAsync({ orderId: order.id, data: { sku_id: skuId, quantity: 1 } });
-      playBeep();
-      setSearchQuery('');
-      setIsDropdownOpen(false);
-      barcodeInputRef.current?.focus();
-    } catch (error: any) {
-      console.error('Failed to add item:', error);
-      toast({
-        title: 'Lỗi',
-        description: error.message || 'Không thể thêm sản phẩm',
-        variant: 'error',
-      });
-    }
-  }, [order.id, addItemMutation, toast]);
+    await ensureOrderAndAdd(async (activeOrderId) => {
+      try {
+        await addItemMutation.mutateAsync({ orderId: activeOrderId, data: { sku_id: skuId, quantity: 1 } });
+        setSearchQuery('');
+        setIsDropdownOpen(false);
+        barcodeInputRef.current?.focus();
+      } catch (error: any) {
+        console.error('Failed to add item:', error);
+        toast({
+          title: 'Lỗi',
+          description: error.message || 'Không thể thêm sản phẩm',
+          variant: 'error',
+        });
+      }
+    });
+  }, [order.id, addItemMutation, createOrderMutation, toast]);
 
   // Handle barcode scan
   const handleScan = useCallback((code: string) => {
@@ -226,30 +226,10 @@ export const POSScreenPage = () => {
   const cashGivenNumeric = Number(cashGivenRaw.replace(/[^\d]/g, '')) || 0;
   const effectiveCashGiven = cashGivenNumeric > 0 ? cashGivenNumeric : order.total;
   const changeAmount = Math.max(effectiveCashGiven - order.total, 0);
-  const isCartEmpty = order.items.length === 0;
+  const isCartEmpty = orderItems.length === 0;
 
-  // Smart quick amounts calculation based on order total
-  const getQuickAmounts = (total: number) => {
-    if (total <= 0) return [10000, 20000, 50000, 100000, 200000, 500000];
-    const amounts = [total]; // Vừa đủ
-    // Add common round bills above total
-    const roundBases = [10000, 20000, 50000, 100000, 200000, 500000, 1000000];
-    for (const base of roundBases) {
-      const rounded = Math.ceil(total / base) * base;
-      if (rounded > total && !amounts.includes(rounded)) {
-        amounts.push(rounded);
-      }
-    }
-    // Ensure we have at least standard bills if needed
-    for (const b of [10000, 20000, 50000, 100000, 200000, 500000]) {
-      if (b >= total && !amounts.includes(b)) {
-        amounts.push(b);
-      }
-    }
-    return amounts.sort((a, b) => a - b).slice(0, 6);
-  };
-
-  const quickAmounts = getQuickAmounts(order.total);
+  // Fixed quick amounts for cashier
+  const quickAmounts = [10000, 20000, 50000, 100000, 200000, 500000];
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -302,7 +282,7 @@ export const POSScreenPage = () => {
   return (
     <div className="flex flex-col h-full">
       {/* POS Header */}
-      <div className="mb-4 flex items-center justify-between gap-4">
+      <div className="mb-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold text-surface-900">Điểm bán hàng (POS)</h1>
           <Badge className="bg-success-50 text-success-700 border border-success-200 text-sm leading-none px-2.5 py-1">
@@ -325,11 +305,11 @@ export const POSScreenPage = () => {
       </div>
 
       {/* Main Content - 2 column layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left Column - Search & Cart */}
         <div className="lg:col-span-8 flex flex-col min-w-0">
           {/* Search row with autocomplete dropdown */}
-          <div className="mb-4 relative" ref={searchContainerRef}>
+          <div className="mb-3 relative" ref={searchContainerRef}>
             <div className="flex items-center gap-3">
               <div className="flex-1 relative">
                 <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
@@ -402,11 +382,11 @@ export const POSScreenPage = () => {
 
           {/* Cart Table */}
           <Card className="flex flex-col h-full min-h-[460px]">
-            <CardHeader className="pb-3 border-b border-gray-100">
+            <CardHeader className="py-2.5 px-4 border-b border-gray-100">
               <CardTitle className="flex items-center justify-between text-base">
                 <span>Giỏ hàng</span>
                 <Badge variant="outline" className="bg-primary-50 text-primary-700 border-primary-200">
-                  {order.items.length} món
+                  {orderItems.length} món
                 </Badge>
               </CardTitle>
             </CardHeader>
@@ -423,7 +403,7 @@ export const POSScreenPage = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {order.items.length === 0 ? (
+                  {orderItems.length === 0 ? (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={6} className="text-center text-surface-500 py-24">
                         <div className="flex flex-col items-center gap-2">
@@ -434,7 +414,7 @@ export const POSScreenPage = () => {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    order.items.map((item: OrderItem, index: number) => (
+                    orderItems.map((item: OrderItem, index: number) => (
                       <TableRow key={item.id} className="hover:bg-gray-50/50">
                         <TableCell className="text-center text-sm text-gray-500">{index + 1}</TableCell>
                         <TableCell className="text-sm">
@@ -495,138 +475,142 @@ export const POSScreenPage = () => {
         </div>
 
         {/* Right Column - Payment Card */}
-        <div className="lg:col-span-4">
-          <Card>
-            <CardHeader className="pb-3 border-b border-gray-100">
+        <div className="lg:col-span-4 flex flex-col">
+          <Card className="flex flex-col flex-1">
+            <CardHeader className="py-2.5 px-4 border-b border-gray-100">
               <CardTitle className="text-base font-semibold">Thanh toán</CardTitle>
             </CardHeader>
-            <CardContent className="pt-4 space-y-4">
-              {/* Order summary */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-surface-500">Tạm tính</span>
-                  <span className="text-base font-semibold text-surface-900">{formatCurrency(order.subtotal)}</span>
+            <CardContent className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
+              <div className="space-y-2.5">
+                {/* Order summary */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-surface-500">Tạm tính</span>
+                    <span className="font-semibold text-surface-900">{formatCurrency(order.subtotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-primary-50/80 px-3 py-2 border border-primary-100">
+                    <span className="text-sm font-medium text-surface-700">Khách cần trả</span>
+                    <span className="text-xl font-bold text-primary-600">{formatCurrency(order.total)}</span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between rounded-lg bg-primary-50/80 px-4 py-3 border border-primary-100">
-                  <span className="text-sm font-medium text-surface-700">Khách cần trả</span>
-                  <span className="text-2xl font-bold text-primary-600">{formatCurrency(order.total)}</span>
-                </div>
-              </div>
 
-              {/* Payment method selection */}
-              <div className="space-y-2">
-                <span className="block text-sm font-medium text-surface-900">Phương thức thanh toán</span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Button
-                    type="button"
-                    variant={paymentMethod === 'cash' ? 'default' : 'outline'}
-                    className={cn(
-                      'h-11 px-3 rounded-lg text-sm transition-all',
-                      paymentMethod === 'cash' && 'border-2 border-primary-600 bg-primary-50/60 text-primary-700 font-semibold shadow-xs'
-                    )}
-                    onClick={() => setPaymentMethod('cash')}
-                  >
-                    <BanknoteIcon className="h-4 w-4 shrink-0" />
-                    <span>Tiền mặt</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled
-                    className="h-11 px-3 rounded-lg text-sm border border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <CreditCardIcon className="h-4 w-4 shrink-0" />
-                      <span>QR Code</span>
-                    </span>
-                    <span className="text-[11px] bg-gray-200/70 text-gray-500 px-1.5 py-0.5 rounded">
-                      Sắp có
-                    </span>
-                  </Button>
+                {/* Payment method selection */}
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-surface-900">Phương thức thanh toán</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={paymentMethod === 'cash' ? 'default' : 'outline'}
+                      className={cn(
+                        'h-9 px-3 rounded-lg text-xs transition-all',
+                        paymentMethod === 'cash' && 'border-2 border-primary-600 bg-primary-50/60 text-primary-700 font-semibold shadow-xs'
+                      )}
+                      onClick={() => setPaymentMethod('cash')}
+                    >
+                      <BanknoteIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>Tiền mặt</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled
+                      className="h-9 px-3 rounded-lg text-xs border border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <CreditCardIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span>QR Code</span>
+                      </span>
+                      <span className="text-[10px] bg-gray-200/70 text-gray-500 px-1.5 py-0.2 rounded">
+                        Sắp có
+                      </span>
+                    </Button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Cash payment direct input area */}
-              {paymentMethod === 'cash' && (
-                <div className="space-y-3 p-3.5 bg-gray-50 rounded-xl border border-gray-200">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-medium text-gray-700">
-                      <span>Tiền khách đưa</span>
-                      <button
-                        type="button"
-                        className="text-primary-600 hover:underline"
-                        onClick={() => {
-                          setCashGivenRaw(order.total.toString());
-                        }}
-                      >
-                        Vừa đủ (= tổng)
-                      </button>
+                {/* Cash payment direct input area */}
+                {paymentMethod === 'cash' && (
+                  <div className="space-y-2.5 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-medium text-gray-700">
+                        <span>Tiền khách đưa</span>
+                      </div>
+                      <div className="relative">
+                        <Input
+                          type="text"
+                          placeholder="Nhập tiền khách đưa..."
+                          value={formatNumberWithSeparator(cashGivenRaw)}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/[^\d]/g, '');
+                            setCashGivenRaw(raw);
+                          }}
+                          onFocus={(e) => e.target.select()}
+                          className="h-10 text-right text-sm font-semibold pr-8 bg-white border-gray-300"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-400">
+                          đ
+                        </span>
+                      </div>
                     </div>
-                    <div className="relative">
-                      <Input
-                        type="text"
-                        placeholder="Nhập tiền khách đưa..."
-                        value={formatNumberWithSeparator(cashGivenRaw)}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/[^\d]/g, '');
-                          setCashGivenRaw(raw);
-                        }}
-                        onFocus={(e) => e.target.select()}
-                        className="h-11 text-right text-base font-semibold pr-8 bg-white border-gray-300"
-                        disabled={isCartEmpty}
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-400">
-                        đ
-                      </span>
+
+                    {/* Vừa đủ button (Prominent full-width button) */}
+                    <Button
+                      type="button"
+                      variant={cashGivenNumeric === order.total && order.total > 0 ? 'default' : 'outline'}
+                      className={cn(
+                        'w-full h-9 text-xs font-bold transition-all',
+                        cashGivenNumeric === order.total && order.total > 0
+                          ? 'bg-primary-600 text-white border-primary-600'
+                          : 'bg-white border-primary-300 text-primary-700 hover:bg-primary-50'
+                      )}
+                      onClick={() => setCashGivenRaw(order.total.toString())}
+                    >
+                      Vừa đủ (= {formatCurrency(order.total)})
+                    </Button>
+
+                    {/* Quick amount buttons grid */}
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {quickAmounts.map((amt) => {
+                        const isSelected = cashGivenNumeric === amt;
+                        return (
+                          <Button
+                            key={amt}
+                            type="button"
+                            variant={isSelected ? 'default' : 'outline'}
+                            size="sm"
+                            className={cn(
+                              'h-8 text-xs font-medium bg-white',
+                              isSelected && 'bg-primary-600 text-white border-primary-600'
+                            )}
+                            onClick={() => setCashGivenRaw(amt.toString())}
+                          >
+                            {formatCurrency(amt).replace('₫', '').trim()}
+                          </Button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Change amount or shortfall warning */}
+                    <div className="pt-2 border-t border-gray-200 flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-700">Tiền thừa trả khách</span>
+                      {cashGivenNumeric > 0 && cashGivenNumeric < order.total ? (
+                        <span className="text-[11px] font-bold text-danger-600 animate-pulse">
+                          Thiếu {formatCurrency(order.total - cashGivenNumeric)}
+                        </span>
+                      ) : (
+                        <span className="text-base font-bold text-success-600">
+                          {formatCurrency(changeAmount)}
+                        </span>
+                      )}
                     </div>
                   </div>
-
-                  {/* Quick amount buttons grid */}
-                  <div className="grid grid-cols-3 gap-1.5 pt-1">
-                    {quickAmounts.map((amt) => {
-                      const isExact = amt === order.total;
-                      const isSelected = cashGivenNumeric === amt;
-                      return (
-                        <Button
-                          key={amt}
-                          type="button"
-                          variant={isSelected ? 'default' : 'outline'}
-                          size="sm"
-                          className={cn(
-                            'h-9 text-xs font-medium bg-white',
-                            isExact && 'border-primary-300 text-primary-700 font-semibold',
-                            isSelected && 'bg-primary-600 text-white border-primary-600'
-                          )}
-                          onClick={() => setCashGivenRaw(amt.toString())}
-                          disabled={isCartEmpty}
-                        >
-                          {isExact ? 'Vừa đủ' : formatCurrency(amt).replace('₫', '').trim()}
-                        </Button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Change amount or shortfall warning */}
-                  <div className="pt-2.5 border-t border-gray-200 flex items-center justify-between">
-                    <span className="text-sm font-medium text-gray-700">Tiền thừa trả khách</span>
-                    {cashGivenNumeric > 0 && cashGivenNumeric < order.total ? (
-                      <span className="text-xs font-bold text-danger-600 animate-pulse">
-                        Khách đưa thiếu {formatCurrency(order.total - cashGivenNumeric)}
-                      </span>
-                    ) : (
-                      <span className="text-lg font-bold text-success-600">
-                        {formatCurrency(changeAmount)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Action buttons */}
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-2 pt-2 border-t border-gray-100">
                 <Button
                   type="button"
-                  className="w-full h-12 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-300 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-lg shadow-xs transition-colors"
+                  className="w-full h-11 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-300 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-lg shadow-xs transition-colors"
                   onClick={() => {
                     const finalCash = cashGivenNumeric > 0 ? cashGivenNumeric : order.total;
                     if (finalCash >= order.total) {
@@ -635,7 +619,7 @@ export const POSScreenPage = () => {
                       setIsPaymentModalOpen(true);
                     }
                   }}
-                  disabled={isCartEmpty || payCashMutation.isPending}
+                  disabled={isCartEmpty || payCashMutation.isPending || (cashGivenNumeric > 0 && cashGivenNumeric < order.total)}
                 >
                   {payCashMutation.isPending ? 'Đang xử lý...' : 'XÁC NHẬN THANH TOÁN (F9)'}
                 </Button>
@@ -644,19 +628,19 @@ export const POSScreenPage = () => {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 text-gray-700 font-medium text-sm bg-white"
+                    className="w-full h-9 inline-flex items-center justify-center gap-1.5 text-gray-700 font-medium text-xs bg-white"
                   >
-                    <PrinterIcon className="h-4 w-4 text-gray-500" />
+                    <PrinterIcon className="h-3.5 w-3.5 text-gray-500" />
                     <span>In hóa đơn</span>
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 text-danger-600 border-danger-200 hover:bg-danger-50 font-medium text-sm bg-white"
+                    className="w-full h-9 inline-flex items-center justify-center gap-1.5 text-danger-600 border-danger-200 hover:bg-danger-50 font-medium text-xs bg-white"
                     onClick={() => setIsCancelConfirmOpen(true)}
                     disabled={isCartEmpty || cancelOrderMutation.isPending}
                   >
-                    <XIcon className="h-4 w-4" />
+                    <XIcon className="h-3.5 w-3.5" />
                     <span>Hủy đơn (Esc)</span>
                   </Button>
                 </div>

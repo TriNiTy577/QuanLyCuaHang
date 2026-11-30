@@ -407,74 +407,97 @@ export const transformBackendShift = (backend: BackendShift): Shift => ({
 // Order Transformers
 // ============================================================================
 
-interface BackendOrder {
-  id: number;
-  ref_code: string;
-  shift_id: number;
-  status: 'OPEN' | 'PAID' | 'CANCELLED';
-  items: BackendOrderItem[];
-  payments: BackendPayment[];
-  subtotal: number;
-  total: number;
-  created_at: string;
-  paid_at?: string;
-}
+// Backend SalesService.getOrder() returns:
+// - order_id, ref_code, shift_id, status, total_amount, created_at, paid_at
+// - items: [{ order_item_id, sku_id, sku_name, barcode, internal_code, unit, quantity, unit_price, line_total, available_qty }]
+// - payment: { payment_id, method, amount, status, cash_given, change_amount, paid_at } (single object, NOT array)
 
 interface BackendOrderItem {
-  id: number;
+  order_item_id: number;
   sku_id: number;
   sku_name: string;
   barcode: string | null;
+  internal_code: string;
   unit: string;
-  price: number;
   quantity: number;
+  unit_price: number;
   line_total: number;
-  batch_id: number;
+  available_qty: number;
 }
 
 interface BackendPayment {
-  id: number;
+  payment_id: number;
   method: 'CASH' | 'QR';
   amount: number;
-  change_amount?: number;
   status: 'SUCCESS';
-  created_at: string;
+  cash_given: number | null;
+  change_amount: number | null;
+  paid_at: string;
 }
 
-export const transformBackendOrder = (backend: BackendOrder): Order => ({
-  id: backend.id,
-  orderId: backend.id,
-  refCode: backend.ref_code,
-  shiftId: backend.shift_id,
-  status: backend.status,
-  items: backend.items.map(transformBackendOrderItem),
-  payments: backend.payments.map(transformBackendPayment),
-  subtotal: backend.subtotal,
-  total: backend.total,
-  createdAt: backend.created_at,
-  paidAt: backend.paid_at,
-});
+export const transformBackendOrder = (backend: any): Order => {
+  if (!backend) return null as any;
+
+  // Handle axios response wrapper if passed directly
+  const data = backend.data || backend;
+
+  // Transform payment (single object) to array format for frontend
+  const payments: Payment[] = [];
+  if (data.payment) {
+    payments.push(transformBackendPayment(data.payment));
+  }
+
+  // Transform items
+  const items: OrderItem[] = Array.isArray(data.items)
+    ? data.items.map(transformBackendOrderItem)
+    : [];
+
+  // Calculate subtotal from items if not provided by backend
+  // Backend provides total_amount, but subtotal is needed for POS UI
+  const subtotal = items.length > 0
+    ? items.reduce((sum, item) => sum + item.lineTotal, 0)
+    : 0;
+
+  // Total from backend is total_amount; fallback to subtotal
+  const total = typeof data.total_amount === 'number' ? data.total_amount : subtotal;
+
+  return {
+    id: data.order_id ?? 0,
+    orderId: data.order_id ?? 0,
+    refCode: data.ref_code ?? '',
+    shiftId: data.shift_id ?? 0,
+    status: data.status ?? 'DRAFT',
+    items,
+    payments,
+    subtotal,
+    total,
+    createdAt: data.created_at ?? '',
+    paidAt: data.paid_at ?? undefined,
+  };
+};
 
 export const transformBackendOrderItem = (backend: BackendOrderItem): OrderItem => ({
-  id: backend.id,
-  itemId: backend.id,
+  // Backend returns order_item_id, not id
+  id: backend.order_item_id,
+  itemId: backend.order_item_id,
   skuId: backend.sku_id,
   skuName: backend.sku_name,
   barcode: backend.barcode,
   unit: backend.unit,
-  price: backend.price,
+  // Backend returns unit_price; fallback to line_total / quantity if unit_price missing
+  price: typeof backend.unit_price === 'number' ? backend.unit_price : (backend.quantity > 0 ? backend.line_total / backend.quantity : 0),
   quantity: backend.quantity,
   lineTotal: backend.line_total,
-  batchId: backend.batch_id,
+  batchId: 0, // Not returned by backend in getOrder, but FEFO handled server-side
 });
 
 export const transformBackendPayment = (backend: BackendPayment): Payment => ({
-  id: backend.id,
+  id: backend.payment_id,
   method: backend.method,
   amount: backend.amount,
-  changeAmount: backend.change_amount,
+  changeAmount: backend.change_amount ?? undefined,
   status: backend.status,
-  createdAt: backend.created_at,
+  createdAt: backend.paid_at,
 });
 
 // ============================================================================
