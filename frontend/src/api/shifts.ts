@@ -38,6 +38,13 @@ export const shiftApi = {
     return (data.items as any[]).map(transformBackendShift);
   },
 
+  async getPendingApprovalsCount(): Promise<number> {
+    const { data } = await apiClient.get(ENDPOINTS.SHIFTS.LIST, {
+      params: { status: 'PENDING_APPROVAL' },
+    });
+    return data.total || 0;
+  },
+
   async closeShift(id: number | string, data: CloseShiftRequest): Promise<Shift> {
     const { data: response } = await apiClient.post(ENDPOINTS.SHIFTS.CLOSE(id), data);
     return transformBackendShift(response);
@@ -79,6 +86,15 @@ export const useListShifts = (status?: string, options?: Omit<UseQueryOptions<Sh
   });
 };
 
+export const usePendingApprovalsCount = (options?: Omit<UseQueryOptions<number, Error>, 'queryKey' | 'queryFn'>) => {
+  return useQuery({
+    queryKey: [...shiftQueryKeys.all, 'pending-count'],
+    queryFn: () => shiftApi.getPendingApprovalsCount(),
+    refetchInterval: 30000, // Refetch every 30 seconds
+    ...options,
+  });
+};
+
 export const useOpenShift = (options?: Omit<UseMutationOptions<Shift, Error, OpenShiftRequest>, 'mutationFn'>) => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -95,7 +111,7 @@ export const useCloseShift = (options?: Omit<UseMutationOptions<Shift, Error, { 
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }) => shiftApi.closeShift(id, data),
-    onSuccess: (shift) => {
+    onSuccess: () => {
       queryClient.setQueryData(shiftQueryKeys.current(), null);
       queryClient.invalidateQueries({ queryKey: shiftQueryKeys.all });
     },

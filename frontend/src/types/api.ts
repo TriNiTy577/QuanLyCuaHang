@@ -216,11 +216,13 @@ export interface Shift {
   expectedCash: number; // openingCash + cashSales
   countedCash?: number;
   variance?: number; // countedCash - expectedCash
+  varianceThreshold?: number; // ngưỡng chênh lệch cho phép (mặc định 50,000đ)
   status: ShiftStatus;
   openedAt: string;
   closedAt?: string;
   approvedAt?: string;
   approvedBy?: User;
+  approvedByName?: string; // tên người duyệt (từ backend)
   approvalNote?: string;
 }
 
