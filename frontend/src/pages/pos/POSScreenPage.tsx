@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/Input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/utils/cn';
 import {
   SearchIcon,
@@ -16,32 +17,47 @@ import {
   MinusIcon,
   PlusIcon,
   XIcon,
-  ReceiptIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 import { useAuthStore } from '@/stores/authStore';
 import { CashPaymentModal } from '@/components/pos/CashPaymentModal';
-import { OrderHistorySidebar } from '@/components/pos/OrderHistorySidebar';
 import { BarcodeScanner } from '@/components/pos/BarcodeScanner';
-import { useCreateOrder, useAddOrderItem, useUpdateOrderItem, useDeleteOrderItem, usePayCash } from '@/api/orders';
-import type { Order, OrderItem } from '@/types/api';
+import { useCreateOrder, useAddOrderItem, useUpdateOrderItem, useDeleteOrderItem, usePayCash, useCancelOrder } from '@/api/orders';
+import { useSkus } from '@/api/skus';
+import type { Order, OrderItem, Sku } from '@/types/api';
+import { useToast } from '@/components/ui/Toast';
 
 export const POSScreenPage = () => {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'qr'>('cash');
   const [cashGivenRaw, setCashGivenRaw] = useState<string>('');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(true);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+
   const user = useAuthStore((state) => state.user);
   const cashierName = user?.fullName || user?.username || '—';
   const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
   const lastScannedRef = useRef<string>('');
+
+  // Fetch SKUs for search autocomplete dropdown
+  const { data: skusData } = useSkus(
+    { q: searchQuery.trim() || undefined, size: 10 },
+    { enabled: searchQuery.trim().length > 0 }
+  );
+  const searchResults = skusData?.data || [];
 
   // Create order on mount
   const createOrderMutation = useCreateOrder({
     onSuccess: (order) => {
       queryClient.setQueryData(['orders', 'current'], order);
+      setCashGivenRaw('');
     },
   });
 
@@ -53,12 +69,29 @@ export const POSScreenPage = () => {
   const addItemMutation = useAddOrderItem();
   const updateItemMutation = useUpdateOrderItem();
   const deleteItemMutation = useDeleteOrderItem();
-  const payCashMutation = usePayCash({
+  const cancelOrderMutation = useCancelOrder({
     onSuccess: () => {
+      queryClient.setQueryData(['orders', 'current'], null);
+      setCashGivenRaw('');
+      setIsCancelConfirmOpen(false);
+      toast({
+        title: 'Thành công',
+        description: 'Đã hủy đơn hàng hiện tại',
+        variant: 'success',
+      });
+      createOrderMutation.mutate();
+    },
+  });
+  const payCashMutation = usePayCash({
+    onSuccess: (paidOrder) => {
       queryClient.setQueryData(['orders', 'current'], null);
       setIsPaymentModalOpen(false);
       setCashGivenRaw('');
-      // Trigger new order creation
+      toast({
+        title: 'Thanh toán thành công',
+        description: `Đã hoàn tất đơn hàng ${paidOrder.refCode}`,
+        variant: 'success',
+      });
       createOrderMutation.mutate();
     },
   });
@@ -70,14 +103,60 @@ export const POSScreenPage = () => {
     }
   }, [currentOrder, createOrderMutation.isPending, createOrderMutation]);
 
+  // Audio beep generator for barcode scanning
+  const playBeep = () => {
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const oscillator = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 note
+      gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      oscillator.start();
+      oscillator.stop(audioCtx.currentTime + 0.15);
+    } catch {
+      // AudioContext might not be allowed without user gesture or unsupported
+    }
+  };
+
   const addItemToOrder = useCallback(async (code: string) => {
     if (!order.id || order.id === 0) return;
     try {
       await addItemMutation.mutateAsync({ orderId: order.id, data: { code, quantity: 1 } });
-    } catch (error) {
+      playBeep();
+      setSearchQuery('');
+      setIsDropdownOpen(false);
+      barcodeInputRef.current?.focus();
+    } catch (error: any) {
       console.error('Failed to add item:', error);
+      toast({
+        title: 'Lỗi',
+        description: error.message || 'Không thể thêm sản phẩm',
+        variant: 'error',
+      });
     }
-  }, [order.id, addItemMutation]);
+  }, [order.id, addItemMutation, toast]);
+
+  const addSkuIdToOrder = useCallback(async (skuId: number) => {
+    if (!order.id || order.id === 0) return;
+    try {
+      await addItemMutation.mutateAsync({ orderId: order.id, data: { sku_id: skuId, quantity: 1 } });
+      playBeep();
+      setSearchQuery('');
+      setIsDropdownOpen(false);
+      barcodeInputRef.current?.focus();
+    } catch (error: any) {
+      console.error('Failed to add item:', error);
+      toast({
+        title: 'Lỗi',
+        description: error.message || 'Không thể thêm sản phẩm',
+        variant: 'error',
+      });
+    }
+  }, [order.id, addItemMutation, toast]);
 
   // Handle barcode scan
   const handleScan = useCallback((code: string) => {
@@ -104,19 +183,37 @@ export const POSScreenPage = () => {
     if (!order.id || order.id === 0) return;
     try {
       await payCashMutation.mutateAsync({ orderId: order.id, data: { cash_given: cashGiven } });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to process payment:', error);
+      toast({
+        title: 'Lỗi',
+        description: error.message || 'Không thể xử lý thanh toán',
+        variant: 'error',
+      });
     }
   };
 
   const handleBarcodeInput = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const code = (e.currentTarget as HTMLInputElement).value.trim();
-      if (code) {
+      const code = searchQuery.trim();
+      if (isDropdownOpen && searchResults.length > 0 && highlightedIndex >= 0 && highlightedIndex < searchResults.length) {
+        addSkuIdToOrder(searchResults[highlightedIndex].id);
+      } else if (code) {
         addItemToOrder(code);
-        (e.currentTarget as HTMLInputElement).value = '';
       }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (isDropdownOpen && searchResults.length > 0) {
+        setHighlightedIndex((prev) => (prev + 1) % searchResults.length);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (isDropdownOpen && searchResults.length > 0) {
+        setHighlightedIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+      }
+    } else if (e.key === 'Escape') {
+      setIsDropdownOpen(false);
     }
   };
 
@@ -126,49 +223,81 @@ export const POSScreenPage = () => {
     return Number(numeric).toLocaleString('vi-VN');
   };
 
-  const displayedCashGiven = formatNumberWithSeparator(cashGivenRaw);
   const cashGivenNumeric = Number(cashGivenRaw.replace(/[^\d]/g, '')) || 0;
-  const changeAmount = Math.max(cashGivenNumeric - order.total, 0);
+  const effectiveCashGiven = cashGivenNumeric > 0 ? cashGivenNumeric : order.total;
+  const changeAmount = Math.max(effectiveCashGiven - order.total, 0);
   const isCartEmpty = order.items.length === 0;
-  const isCashEnough = paymentMethod === 'qr' || cashGivenNumeric >= order.total;
+
+  // Smart quick amounts calculation based on order total
+  const getQuickAmounts = (total: number) => {
+    if (total <= 0) return [10000, 20000, 50000, 100000, 200000, 500000];
+    const amounts = [total]; // Vừa đủ
+    // Add common round bills above total
+    const roundBases = [10000, 20000, 50000, 100000, 200000, 500000, 1000000];
+    for (const base of roundBases) {
+      const rounded = Math.ceil(total / base) * base;
+      if (rounded > total && !amounts.includes(rounded)) {
+        amounts.push(rounded);
+      }
+    }
+    // Ensure we have at least standard bills if needed
+    for (const b of [10000, 20000, 50000, 100000, 200000, 500000]) {
+      if (b >= total && !amounts.includes(b)) {
+        amounts.push(b);
+      }
+    }
+    return amounts.sort((a, b) => a - b).slice(0, 6);
+  };
+
+  const quickAmounts = getQuickAmounts(order.total);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isScannerOpen || isPaymentModalOpen) return;
+      if (isScannerOpen || isPaymentModalOpen || isCancelConfirmOpen) return;
 
       // F1 - Focus barcode input
       if (e.key === 'F1') {
         e.preventDefault();
         barcodeInputRef.current?.focus();
       }
-      // F9 - Open payment modal
+      // F9 - Open payment modal or execute payment if cash entered
       if (e.key === 'F9') {
         e.preventDefault();
-        if (!isCartEmpty && (paymentMethod === 'qr' || isCashEnough)) {
-          setIsPaymentModalOpen(true);
+        if (!isCartEmpty) {
+          const finalCash = cashGivenNumeric > 0 ? cashGivenNumeric : order.total;
+          if (finalCash >= order.total) {
+            handleConfirmPayment(finalCash);
+          } else {
+            setIsPaymentModalOpen(true);
+          }
         }
       }
-      // Escape - Clear focus / close modals
+      // Escape - Clear search or open cancel confirm if cart has items
       if (e.key === 'Escape') {
         e.preventDefault();
-        const activeElement = document.activeElement;
-        if (activeElement && (activeElement.tagName === 'INPUT' || activeElement.tagName === 'BUTTON')) {
-          (activeElement as HTMLElement).blur();
+        if (isDropdownOpen) {
+          setIsDropdownOpen(false);
+        } else if (!isCartEmpty) {
+          setIsCancelConfirmOpen(true);
         }
-        setIsPaymentModalOpen(false);
-        setIsScannerOpen(false);
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isCartEmpty, isCashEnough, paymentMethod, isScannerOpen, isPaymentModalOpen]);
-
-  const handleSelectHistoryOrder = (selectedOrder: Order) => {
-    queryClient.setQueryData(['orders', 'current'], selectedOrder);
-    setIsHistoryOpen(false);
-  };
+  }, [isCartEmpty, cashGivenNumeric, order.total, isScannerOpen, isPaymentModalOpen, isCancelConfirmOpen, isDropdownOpen, order.id]);
 
   return (
     <div className="flex flex-col h-full">
@@ -185,27 +314,6 @@ export const POSScreenPage = () => {
           <span className="text-sm text-surface-600 hidden sm:inline">
             Thu ngân: <span className="font-medium text-surface-900">{cashierName}</span>
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsHistoryOpen(!isHistoryOpen)}
-            aria-label={isHistoryOpen ? 'Đóng lịch sử' : 'Mở lịch sử'}
-            className="hidden lg:inline-flex"
-          >
-            <ReceiptIcon className="h-4 w-4" />
-            <span>Lịch sử</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsScannerOpen(true)}
-            className="hidden lg:inline-flex"
-          >
-            <BarcodeIcon className="h-4 w-4" />
-            <span>Quét mã</span>
-          </Button>
           <button
             type="button"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
@@ -220,30 +328,76 @@ export const POSScreenPage = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left Column - Search & Cart */}
         <div className="lg:col-span-8 flex flex-col min-w-0">
-          {/* Search row */}
-          <div className="mb-4 flex items-center gap-3">
-            <div className="flex-1 relative">
-              <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
-              <Input
-                id="barcodeInput"
-                ref={barcodeInputRef}
-                placeholder="Quét mã vạch hoặc nhập tên sản phẩm... (F1 để focus, Enter để thêm)"
-                className="pl-10 pr-10 h-11 text-base bg-white"
-                onKeyDown={handleBarcodeInput}
-                autoFocus
-              />
-              <BarcodeIcon className="absolute right-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
+          {/* Search row with autocomplete dropdown */}
+          <div className="mb-4 relative" ref={searchContainerRef}>
+            <div className="flex items-center gap-3">
+              <div className="flex-1 relative">
+                <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
+                <Input
+                  id="barcodeInput"
+                  ref={barcodeInputRef}
+                  placeholder="Quét mã vạch hoặc gõ tên sản phẩm... (F1 để focus, Enter để thêm)"
+                  className="pl-10 pr-10 h-11 text-base bg-white"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setIsDropdownOpen(true);
+                    setHighlightedIndex(0);
+                  }}
+                  onFocus={() => {
+                    if (searchQuery.trim().length > 0) setIsDropdownOpen(true);
+                  }}
+                  onKeyDown={handleBarcodeInput}
+                  autoFocus
+                />
+                <BarcodeIcon className="absolute right-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsScannerOpen(true)}
+                className="shrink-0 h-11 px-4"
+              >
+                <BarcodeIcon className="h-4 w-4 mr-1.5" />
+                <span>Quét mã</span>
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsScannerOpen(true)}
-              className="shrink-0"
-            >
-              <BarcodeIcon className="h-4 w-4 mr-1" />
-              <span>Quét mã</span>
-            </Button>
+
+            {/* Autocomplete Dropdown */}
+            {isDropdownOpen && searchQuery.trim().length > 0 && searchResults.length > 0 && (
+              <div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-lg shadow-xl border border-gray-200 z-50 max-h-80 overflow-y-auto">
+                {searchResults.map((sku: Sku, idx: number) => (
+                  <div
+                    key={sku.id}
+                    className={cn(
+                      'flex items-center justify-between px-4 py-2.5 cursor-pointer border-b border-gray-100 last:border-none transition-colors',
+                      idx === highlightedIndex ? 'bg-primary-50 text-primary-900' : 'hover:bg-gray-50'
+                    )}
+                    onMouseDown={(e) => {
+                      e.preventDefault(); // prevent blur
+                      addSkuIdToOrder(sku.id);
+                    }}
+                    onMouseEnter={() => setHighlightedIndex(idx)}
+                  >
+                    <div className="min-w-0 flex-1 pr-4">
+                      <div className="font-medium text-gray-900 truncate">{sku.name}</div>
+                      <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
+                        <span>Mã: {sku.barcode || sku.internalCode}</span>
+                        <span>·</span>
+                        <span>ĐVT: {sku.unit}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-semibold text-primary-600">{formatCurrency(sku.price)}</div>
+                      <div className={cn('text-xs mt-0.5', sku.currentStock > 0 ? 'text-success-600' : 'text-danger-600')}>
+                        Tồn: {sku.currentStock}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Cart Table */}
@@ -262,10 +416,10 @@ export const POSScreenPage = () => {
                   <TableRow className="bg-gray-50/70">
                     <TableHead className="w-12 text-center">STT</TableHead>
                     <TableHead>Sản phẩm</TableHead>
-                    <TableHead className="text-right w-24">SL</TableHead>
+                    <TableHead className="text-right w-36">SL</TableHead>
                     <TableHead className="text-right w-28">Đơn giá</TableHead>
                     <TableHead className="text-right w-32">Thành tiền</TableHead>
-                    <TableHead className="w-12"></TableHead>
+                    <TableHead className="w-12 text-center">Xóa</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -275,7 +429,7 @@ export const POSScreenPage = () => {
                         <div className="flex flex-col items-center gap-2">
                           <ShoppingCartIcon className="h-12 w-12 text-surface-300" />
                           <span className="font-medium text-gray-600">Giỏ hàng trống</span>
-                          <p className="text-sm text-gray-400">Quét mã vạch hoặc nhập mã để thêm sản phẩm</p>
+                          <p className="text-sm text-gray-400">Quét mã vạch hoặc nhập tên để thêm sản phẩm</p>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -323,12 +477,12 @@ export const POSScreenPage = () => {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="text-gray-400 hover:text-danger-600 hover:bg-danger-50"
+                            className="text-gray-400 hover:text-danger-600 hover:bg-danger-50 h-8 w-8"
                             onClick={() => deleteItemMutation.mutate({ orderId: order.id, itemId: item.id })}
                             disabled={deleteItemMutation.isPending}
                             aria-label="Xóa món"
                           >
-                            <XIcon className="h-4 w-4" />
+                            <Trash2Icon className="h-4 w-4" />
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -392,16 +546,78 @@ export const POSScreenPage = () => {
                 </div>
               </div>
 
-              {/* Cash payment area - only show summary, detailed in modal */}
+              {/* Cash payment direct input area */}
               {paymentMethod === 'cash' && (
-                <div className="space-y-3 p-3 bg-gray-50 rounded-lg">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-gray-600">Tiền khách đưa</span>
-                    <span className="font-semibold text-gray-900">{displayedCashGiven || '0'} đ</span>
+                <div className="space-y-3 p-3.5 bg-gray-50 rounded-xl border border-gray-200">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-medium text-gray-700">
+                      <span>Tiền khách đưa</span>
+                      <button
+                        type="button"
+                        className="text-primary-600 hover:underline"
+                        onClick={() => {
+                          setCashGivenRaw(order.total.toString());
+                        }}
+                      >
+                        Vừa đủ (= tổng)
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Input
+                        type="text"
+                        placeholder="Nhập tiền khách đưa..."
+                        value={formatNumberWithSeparator(cashGivenRaw)}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^\d]/g, '');
+                          setCashGivenRaw(raw);
+                        }}
+                        onFocus={(e) => e.target.select()}
+                        className="h-11 text-right text-base font-semibold pr-8 bg-white border-gray-300"
+                        disabled={isCartEmpty}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-400">
+                        đ
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-gray-200">
+
+                  {/* Quick amount buttons grid */}
+                  <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    {quickAmounts.map((amt) => {
+                      const isExact = amt === order.total;
+                      const isSelected = cashGivenNumeric === amt;
+                      return (
+                        <Button
+                          key={amt}
+                          type="button"
+                          variant={isSelected ? 'default' : 'outline'}
+                          size="sm"
+                          className={cn(
+                            'h-9 text-xs font-medium bg-white',
+                            isExact && 'border-primary-300 text-primary-700 font-semibold',
+                            isSelected && 'bg-primary-600 text-white border-primary-600'
+                          )}
+                          onClick={() => setCashGivenRaw(amt.toString())}
+                          disabled={isCartEmpty}
+                        >
+                          {isExact ? 'Vừa đủ' : formatCurrency(amt).replace('₫', '').trim()}
+                        </Button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Change amount or shortfall warning */}
+                  <div className="pt-2.5 border-t border-gray-200 flex items-center justify-between">
                     <span className="text-sm font-medium text-gray-700">Tiền thừa trả khách</span>
-                    <span className="text-lg font-bold text-success-600">{formatCurrency(changeAmount)}</span>
+                    {cashGivenNumeric > 0 && cashGivenNumeric < order.total ? (
+                      <span className="text-xs font-bold text-danger-600 animate-pulse">
+                        Khách đưa thiếu {formatCurrency(order.total - cashGivenNumeric)}
+                      </span>
+                    ) : (
+                      <span className="text-lg font-bold text-success-600">
+                        {formatCurrency(changeAmount)}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}
@@ -411,34 +627,46 @@ export const POSScreenPage = () => {
                 <Button
                   type="button"
                   className="w-full h-12 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-300 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-lg shadow-xs transition-colors"
-                  onClick={() => setIsPaymentModalOpen(true)}
-                  disabled={isCartEmpty || (paymentMethod === 'cash' && !isCashEnough)}
+                  onClick={() => {
+                    const finalCash = cashGivenNumeric > 0 ? cashGivenNumeric : order.total;
+                    if (finalCash >= order.total) {
+                      handleConfirmPayment(finalCash);
+                    } else {
+                      setIsPaymentModalOpen(true);
+                    }
+                  }}
+                  disabled={isCartEmpty || payCashMutation.isPending}
                 >
-                  XÁC NHẬN THANH TOÁN (F9)
+                  {payCashMutation.isPending ? 'Đang xử lý...' : 'XÁC NHẬN THANH TOÁN (F9)'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full h-10 inline-flex items-center justify-center gap-1.5 text-gray-700 font-medium text-sm"
-                >
-                  <PrinterIcon className="h-4 w-4 text-gray-500" />
-                  <span>In hóa đơn</span>
-                </Button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 text-gray-700 font-medium text-sm bg-white"
+                  >
+                    <PrinterIcon className="h-4 w-4 text-gray-500" />
+                    <span>In hóa đơn</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 text-danger-600 border-danger-200 hover:bg-danger-50 font-medium text-sm bg-white"
+                    onClick={() => setIsCancelConfirmOpen(true)}
+                    disabled={isCartEmpty || cancelOrderMutation.isPending}
+                  >
+                    <XIcon className="h-4 w-4" />
+                    <span>Hủy đơn (Esc)</span>
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
         </div>
       </div>
 
-      {/* Order History Sidebar */}
-      <OrderHistorySidebar
-        orders={[]}
-        isOpen={isHistoryOpen}
-        onSelectOrder={handleSelectHistoryOrder}
-        currentOrderId={order.id}
-      />
-
-      {/* Cash Payment Modal */}
+      {/* Cash Payment Modal (Fallback if needed) */}
       <CashPaymentModal
         isOpen={isPaymentModalOpen}
         onClose={() => setIsPaymentModalOpen(false)}
@@ -453,6 +681,23 @@ export const POSScreenPage = () => {
         onClose={() => setIsScannerOpen(false)}
         onScan={handleScan}
         title="Quét mã vạch sản phẩm"
+      />
+
+      {/* Cancel Order Confirm Dialog */}
+      <ConfirmDialog
+        open={isCancelConfirmOpen}
+        onOpenChange={setIsCancelConfirmOpen}
+        title="Xác nhận hủy đơn hàng"
+        description={`Bạn có chắc chắn muốn hủy đơn hàng hiện tại (${order.refCode || 'Đơn nháp'})? Toàn bộ các sản phẩm trong giỏ sẽ bị xóa.`}
+        confirmText="Hủy đơn"
+        cancelText="Quay lại"
+        variant="destructive"
+        onConfirm={() => {
+          if (order.id && order.id > 0) {
+            cancelOrderMutation.mutate(order.id);
+          }
+        }}
+        isLoading={cancelOrderMutation.isPending}
       />
     </div>
   );
