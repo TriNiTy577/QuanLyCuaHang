@@ -5,10 +5,7 @@ import { Link } from 'react-router';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
 import { formatCurrency, formatDateTime } from '@/utils/format';
-import { useQuery } from '@tanstack/react-query';
-import apiClient from '@/api/client';
-import { transformBackendShift } from '@/api/transformers';
-import { useApproveShift } from '@/api/shifts';
+import { useApproveShift, useListShifts } from '@/api/shifts';
 import { useState } from 'react';
 import { getErrorMessage } from '@/types/api';
 
@@ -17,15 +14,7 @@ export const PendingApprovalsPage = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const approveShiftMutation = useApproveShift();
 
-  const { data: shifts = [], isLoading, refetch } = useQuery({
-    queryKey: ['shifts', 'PENDING_APPROVAL'],
-    queryFn: async () => {
-      const { data } = await apiClient.get('/shifts', {
-        params: { status: 'PENDING_APPROVAL' },
-      });
-      return (data.items || []).map(transformBackendShift);
-    },
-  });
+  const { data: shifts = [], isLoading } = useListShifts('PENDING_APPROVAL');
 
   const handleApprove = async (id: number) => {
     setErrorMsg(null);
@@ -35,7 +24,6 @@ export const PendingApprovalsPage = () => {
         id,
         data: { note: 'Chủ cửa hàng phê duyệt từ danh sách chờ duyệt' },
       });
-      refetch();
       setSuccessMsg(`Đã phê duyệt ca #${id} thành công!`);
     } catch (err: any) {
       setErrorMsg(getErrorMessage(err.code) || err.message || 'Không thể phê duyệt ca');
@@ -121,7 +109,7 @@ export const PendingApprovalsPage = () => {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="danger">Chờ duyệt</Badge>
+                      <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt</Badge>
                     </TableCell>
                     <TableCell className="text-right flex items-center justify-end gap-2">
                       <Link to={`/shifts/${shift.id}`}>

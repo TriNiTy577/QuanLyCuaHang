@@ -250,6 +250,17 @@ try {
         Response::json($shifts->approveShift($actor['user_id'], $req->paramInt('id'), $note));
     });
 
+    $router->add('GET', '/shifts/{id}', function (Request $req) use ($auth, $shifts) {
+        $actor = $auth->requireRoles($req, ['OWNER', 'CASHIER']);
+        $isOwner = in_array('OWNER', $actor['roles'], true);
+        // Owner can view any shift, Cashier can only view their own shifts
+        $shift = $shifts->getShiftById($req->paramInt('id'));
+        if (!$isOwner && (int)$shift['cashier_id'] !== $actor['user_id']) {
+            throw new ApiException(403, 'FORBIDDEN', 'Không đủ quyền xem ca làm việc này');
+        }
+        Response::json($shift);
+    });
+
     // --- SALES & POS (US-07, US-08, US-15) ---
     $router->add('POST', '/orders', function (Request $req) use ($auth, $sales) {
         $actor = $auth->requireRoles($req, ['CASHIER']);

@@ -14,6 +14,35 @@ import { transformBackendShift } from '@/api/transformers';
 import { useCloseShift, useApproveShift } from '@/api/shifts';
 import { useAuthStore } from '@/stores/authStore';
 import { getErrorMessage } from '@/types/api';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/Dialog';
+import type { PaymentMethod, OrderStatus } from '@/types/enums';
+
+// Vietnamese localization helpers
+const formatPaymentMethod = (method: PaymentMethod): string => {
+  switch (method) {
+    case 'CASH': return 'Tiền mặt';
+    case 'QR': return 'Chuyển khoản QR';
+    default: return method;
+  }
+};
+
+const formatOrderStatus = (status: OrderStatus): string => {
+  switch (status) {
+    case 'OPEN': return 'Đang xử lý';
+    case 'PAID': return 'Đã thanh toán';
+    case 'CANCELLED': return 'Đã hủy';
+    default: return status;
+  }
+};
+
+const getOrderStatusBadgeVariant = (status: OrderStatus): 'success' | 'warning' | 'danger' | 'outline' => {
+  switch (status) {
+    case 'PAID': return 'success';
+    case 'CANCELLED': return 'danger';
+    case 'OPEN': return 'warning';
+    default: return 'outline';
+  }
+};
 
 export const ShiftDetailPage = () => {
   const { id } = useParams();
@@ -22,18 +51,25 @@ export const ShiftDetailPage = () => {
   const [approvalNote, setApprovalNote] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
+  const [pendingCountedCash, setPendingCountedCash] = useState<number | null>(null);
 
   const closeShiftMutation = useCloseShift();
   const approveShiftMutation = useApproveShift();
 
+  // Safe parse shift ID
+  const shiftId = id ? Number(id) : NaN;
+
   // Fetch shift detail
-  const { data: shift, isLoading, refetch } = useQuery({
+  const { data: shift, isLoading, refetch, error } = useQuery({
     queryKey: ['shift', id],
     queryFn: async () => {
-      const { data } = await apiClient.get(`/shifts/${id}`);
-      return transformBackendShift(data);
+      const response = await apiClient.get(`/shifts/${id}`);
+      // Backend returns shift directly (not wrapped in data.items)
+      const raw = response.data?.data ?? response.data;
+      return transformBackendShift(raw);
     },
-    enabled: !!id,
+    enabled: !!id && !isNaN(shiftId),
   });
 
   // Fetch orders in this shift
@@ -43,10 +79,10 @@ export const ShiftDetailPage = () => {
       const { data } = await apiClient.get('/orders', { params: { shift_id: id } });
       return data.items || data.data || [];
     },
-    enabled: !!id,
+    enabled: !!id && !isNaN(shiftId),
   });
 
-  const handleCloseShift = async () => {
+  const handleCloseShift = () => {
     if (!id || countedCash === '') return;
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -57,18 +93,31 @@ export const ShiftDetailPage = () => {
       return;
     }
 
+    // Store the pending counted cash and show confirm dialog
+    setPendingCountedCash(cashNum);
+    setIsConfirmDialogOpen(true);
+  };
+
+  const handleConfirmCloseShift = async () => {
+    if (!id || pendingCountedCash === null) return;
+    setIsConfirmDialogOpen(false);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
     try {
       const updated = await closeShiftMutation.mutateAsync({
         id: Number(id),
-        data: { counted_cash: cashNum },
+        data: { counted_cash: pendingCountedCash },
       });
       refetch();
+      setPendingCountedCash(null);
       if (updated.status === 'CLOSED') {
         setSuccessMsg('Đóng ca thành công! Chênh lệch quỹ trong ngưỡng cho phép.');
       } else {
         setSuccessMsg('Đã đóng ca nhưng chênh lệch quỹ vượt ngưỡng 50,000đ, chuyển trạng thái Chờ duyệt.');
       }
     } catch (err: any) {
+      setPendingCountedCash(null);
       setErrorMsg(getErrorMessage(err.code) || err.message || 'Không thể đóng ca');
     }
   };
@@ -92,8 +141,35 @@ export const ShiftDetailPage = () => {
     return <div className="p-8 text-center text-surface-500">Đang tải thông tin ca...</div>;
   }
 
-  if (!shift) {
-    return <div className="p-8 text-center text-danger-600">Không tìm thấy ca làm việc</div>;
+  if (error || !shift) {
+    // Extract HTTP status code from error if available (enhanced error from axios interceptor)
+    const axiosError = error as Error & { response?: { status: number; data: { message: string } } };
+    const httpStatus = axiosError?.response?.status;
+    const errorDetail = axiosError?.response?.data?.message || axiosError?.message || 'Không tìm thấy ca làm việc';
+    return (
+      <div className="p-8">
+        <Card className="max-w-md mx-auto">
+          <CardContent className="py-8 text-center space-y-4">
+            <AlertTriangleIcon className="h-12 w-12 text-danger-500 mx-auto" />
+            <h3 className="text-lg font-semibold text-surface-900">Không tìm thấy ca làm việc</h3>
+            {httpStatus && (
+              <p className="text-sm font-mono text-danger-600 bg-danger-50 px-3 py-1 rounded">
+                HTTP {httpStatus}: {errorDetail}
+              </p>
+            )}
+            {!httpStatus && (
+              <p className="text-surface-500">Ca làm việc với ID {id} không tồn tại hoặc đã bị xóa.</p>
+            )}
+            <Link to="/shifts">
+              <Button variant="outline">
+                <ArrowLeftIcon className="h-4 w-4 mr-2" />
+                Quay lại danh sách ca
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   const isOwner = user?.roles.includes('OWNER');
@@ -102,6 +178,7 @@ export const ShiftDetailPage = () => {
   const countedNum = countedCash !== '' ? parseInt(countedCash, 10) : NaN;
   const previewVariance = !isNaN(countedNum) ? countedNum - expectedCash : null;
 
+  
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -150,9 +227,9 @@ export const ShiftDetailPage = () => {
           <div className="space-y-1">
             <p className="text-sm text-surface-500">Trạng thái</p>
             <div>
-              {shift.status === 'OPEN' && <Badge variant="warning">Đang mở</Badge>}
-              {shift.status === 'CLOSED' && <Badge variant="success">Đã đóng</Badge>}
-              {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger">Chờ duyệt (Lệch quỹ)</Badge>}
+              {shift.status === 'OPEN' && <Badge variant="warning" className="whitespace-nowrap">Đang mở</Badge>}
+              {shift.status === 'CLOSED' && <Badge variant="success" className="whitespace-nowrap">Đã đóng</Badge>}
+              {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt (Lệch quỹ)</Badge>}
             </div>
           </div>
         </CardContent>
@@ -235,6 +312,61 @@ export const ShiftDetailPage = () => {
                 </div>
               </div>
             )}
+
+            {/* Confirm Dialog for Closing Shift */}
+            <Dialog open={isConfirmDialogOpen} onOpenChange={setIsConfirmDialogOpen}>
+              <DialogContent className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Xác nhận Đóng ca</DialogTitle>
+                  <DialogDescription>
+                    Vui lòng kiểm tra lại thông tin đối soát trước khi đóng ca.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1 p-4 bg-surface-50 rounded-lg">
+                      <p className="text-sm text-surface-500">Tiền mặt đầu ca</p>
+                      <p className="text-lg font-bold text-surface-900">{formatCurrency(shift.openingCash)}</p>
+                    </div>
+                    <div className="space-y-1 p-4 bg-surface-50 rounded-lg">
+                      <p className="text-sm text-surface-500">Doanh thu tiền mặt</p>
+                      <p className="text-lg font-bold text-success-600">{formatCurrency(shift.cashSales)}</p>
+                    </div>
+                    <div className="space-y-1 p-4 bg-primary-50 rounded-lg sm:col-span-2">
+                      <p className="text-sm text-primary-800 font-medium">Tiền mặt dự kiến trong két</p>
+                      <p className="text-2xl font-bold text-primary-700">{formatCurrency(expectedCash)}</p>
+                    </div>
+                    <div className="space-y-1 p-4 bg-warning-50 rounded-lg sm:col-span-2">
+                      <p className="text-sm text-warning-800 font-medium">Thực tế trong két đếm được</p>
+                      <p className="text-2xl font-bold text-warning-700">{pendingCountedCash !== null ? formatCurrency(pendingCountedCash) : '—'}</p>
+                    </div>
+                    <div className={`space-y-1 p-4 rounded-lg sm:col-span-2 ${previewVariance !== null && Math.abs(previewVariance) > threshold ? 'bg-danger-50' : 'bg-success-50'}`}>
+                      <p className="text-sm font-medium text-surface-700">Chênh lệch (Thực tế - Dự kiến)</p>
+                      <p className={`text-2xl font-bold ${previewVariance !== null
+                           ? (Math.abs(previewVariance) > threshold ? 'text-danger-600' : 'text-success-600')
+                           : 'text-surface-900'}`}>
+                        {previewVariance !== null
+                          ? (previewVariance > 0 ? `+${formatCurrency(previewVariance)}` : formatCurrency(previewVariance))
+                          : '—'}
+                      </p>
+                      <p className={`text-xs mt-1 ${previewVariance !== null && Math.abs(previewVariance) > threshold ? 'text-danger-600' : 'text-success-600'}`}>
+                        {previewVariance !== null && Math.abs(previewVariance) > threshold
+                          ? `Vượt ngưỡng cho phép (±${formatCurrency(threshold)}). Ca sẽ chuyển sang trạng thái "Chờ duyệt".`
+                          : 'Trong ngưỡng cho phép. Ca sẽ được đóng ngay lập tức.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <DialogFooter className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={() => setIsConfirmDialogOpen(false)}>
+                    Hủy
+                  </Button>
+                  <Button onClick={handleConfirmCloseShift} disabled={closeShiftMutation.isPending}>
+                    {closeShiftMutation.isPending ? 'Đang đóng ca...' : 'Xác nhận Đóng ca'}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
 
             {shift.status === 'PENDING_APPROVAL' && isOwner && (
               <div className="space-y-4 pt-4 border-t border-surface-200 bg-warning-50 p-4 rounded-lg">
@@ -325,25 +457,29 @@ export const ShiftDetailPage = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                orders.map((order: any) => (
-                  <TableRow key={order.id || order.orderId}>
-                    <TableCell className="font-medium">
-                      <Link to={`/pos/order/${order.id || order.orderId}`} className="text-primary-600 hover:underline">
-                        {order.refCode || order.ref_code}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{formatDateTime(order.createdAt || order.created_at)}</TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrency(order.total)}</TableCell>
-                    <TableCell>
-                      {order.payments?.[0]?.method || '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={order.status === 'PAID' ? 'success' : 'outline'}>
-                        {order.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))
+                orders.map((order: any) => {
+                  const paymentMethod = order.payments?.[0]?.method as PaymentMethod | undefined;
+                  const orderStatus = order.status as OrderStatus;
+                  return (
+                    <TableRow key={order.id || order.orderId}>
+                      <TableCell className="font-medium">
+                        <Link to={`/pos/order/${order.id || order.orderId}`} className="text-primary-600 hover:underline">
+                          {order.refCode || order.ref_code}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{formatDateTime(order.createdAt || order.created_at)}</TableCell>
+                      <TableCell className="text-right font-medium">{formatCurrency(order.total)}</TableCell>
+                      <TableCell>
+                        {paymentMethod ? formatPaymentMethod(paymentMethod) : '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getOrderStatusBadgeVariant(orderStatus)} className="whitespace-nowrap">
+                          {formatOrderStatus(orderStatus)}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>

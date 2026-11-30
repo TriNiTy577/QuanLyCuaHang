@@ -101,7 +101,8 @@ export const useOpenShift = (options?: Omit<UseMutationOptions<Shift, Error, Ope
     mutationFn: shiftApi.openShift,
     onSuccess: (shift) => {
       queryClient.setQueryData(shiftQueryKeys.current(), shift);
-      queryClient.invalidateQueries({ queryKey: shiftQueryKeys.list() });
+      // Invalidate all shift list queries regardless of status filter
+      queryClient.invalidateQueries({ queryKey: shiftQueryKeys.all });
     },
     ...options,
   });
@@ -113,7 +114,12 @@ export const useCloseShift = (options?: Omit<UseMutationOptions<Shift, Error, { 
     mutationFn: ({ id, data }) => shiftApi.closeShift(id, data),
     onSuccess: () => {
       queryClient.setQueryData(shiftQueryKeys.current(), null);
+      // Invalidate all shift list queries regardless of status filter
       queryClient.invalidateQueries({ queryKey: shiftQueryKeys.all });
+      // Also invalidate single shift detail query
+      queryClient.invalidateQueries({ queryKey: ['shift'] });
+      // And dashboard for pending approvals card
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     ...options,
   });
@@ -124,7 +130,12 @@ export const useApproveShift = (options?: Omit<UseMutationOptions<Shift, Error, 
   return useMutation({
     mutationFn: ({ id, data }) => shiftApi.approveShift(id, data),
     onSuccess: () => {
+      // Invalidate all shift list queries regardless of status filter
       queryClient.invalidateQueries({ queryKey: shiftQueryKeys.all });
+      // Also invalidate single shift detail query
+      queryClient.invalidateQueries({ queryKey: ['shift'] });
+      // And dashboard for pending approvals card
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     ...options,
   });

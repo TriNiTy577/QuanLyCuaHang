@@ -1,17 +1,16 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { PlayCircleIcon, AlertCircleIcon } from 'lucide-react';
+import { PlayCircleIcon, AlertCircleIcon, FilterIcon, ChevronDownIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
-import { useQuery } from '@tanstack/react-query';
-import apiClient from '@/api/client';
-import { transformBackendShift } from '@/api/transformers';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/DropdownMenu';
 import { formatCurrency, formatDateTime } from '@/utils/format';
 import { OpenShiftDialog } from '@/components/features/shifts/OpenShiftDialog';
 import { useAuthStore } from '@/stores/authStore';
+import { useListShifts } from '@/api/shifts';
 
 export const ShiftsPage = () => {
   const [openDialog, setOpenDialog] = useState(false);
@@ -20,15 +19,7 @@ export const ShiftsPage = () => {
   const { user } = useAuthStore();
   const isOwner = user?.roles.includes('OWNER');
 
-  const { data: shifts = [], isLoading } = useQuery({
-    queryKey: ['shifts', statusFilter],
-    queryFn: async () => {
-      const { data } = await apiClient.get('/shifts', {
-        params: { status: statusFilter || undefined },
-      });
-      return (data.items || []).map(transformBackendShift);
-    },
-  });
+  const { data: shifts = [], isLoading } = useListShifts(statusFilter || undefined);
 
   const filteredShifts = shifts.filter((s: typeof shifts[0]) => {
     if (!searchQuery) return true;
@@ -66,16 +57,22 @@ export const ShiftsPage = () => {
         <CardHeader className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <CardTitle>Danh sách ca làm việc</CardTitle>
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <select
-              className="h-10 rounded-md border border-surface-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="OPEN">Đang mở</option>
-              <option value="CLOSED">Đã đóng</option>
-              <option value="PENDING_APPROVAL">Chờ duyệt</option>
-            </select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-10 w-[200px] justify-between gap-2">
+                  <FilterIcon className="h-4 w-4" />
+                  <span>{statusFilter ? (statusFilter === 'OPEN' ? 'Đang mở' : statusFilter === 'CLOSED' ? 'Đã đóng' : 'Chờ duyệt') : 'Tất cả trạng thái'}</span>
+                  <ChevronDownIcon className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[200px]">
+                <DropdownMenuLabel className="text-xs font-medium text-surface-900">Lọc trạng thái</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => setStatusFilter('')}>Tất cả trạng thái</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setStatusFilter('OPEN')}>Đang mở</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setStatusFilter('CLOSED')}>Đã đóng</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setStatusFilter('PENDING_APPROVAL')}>Chờ duyệt</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Input
               placeholder="Tìm theo thu ngân..."
               className="w-full sm:w-64"
@@ -137,9 +134,9 @@ export const ShiftsPage = () => {
                       )}
                     </TableCell>
                     <TableCell>
-                      {shift.status === 'OPEN' && <Badge variant="warning">Đang mở</Badge>}
-                      {shift.status === 'CLOSED' && <Badge variant="success">Đã đóng</Badge>}
-                      {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger">Chờ duyệt</Badge>}
+                      {shift.status === 'OPEN' && <Badge variant="warning" className="whitespace-nowrap">Đang mở</Badge>}
+                      {shift.status === 'CLOSED' && <Badge variant="success" className="whitespace-nowrap">Đã đóng</Badge>}
+                      {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt</Badge>}
                     </TableCell>
                     <TableCell className="text-right">
                       <Link to={`/shifts/${shift.id}`}>

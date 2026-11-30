@@ -332,41 +332,75 @@ export const transformBackendInventoryBatch = (backend: BackendInventoryBatch): 
 // Shift Transformers
 // ============================================================================
 
+// Backend ShiftService.getShiftById returns:
+// shift_id, cashier_id, cashier_name, cashier_username,
+// opened_at, opening_cash, closed_at,
+// cash_sales, qr_sales, paid_orders_count,
+// expected_cash_so_far, expected_cash, counted_cash, variance, variance_threshold,
+// status, approved_by, approved_by_name, approved_at
+// NOTE: approval_note is NOT returned by backend
 interface BackendShift {
-  id: number;
+  shift_id: number;
   cashier_id: number;
   cashier_name: string;
+  cashier_username: string;
+  opened_at: string;
   opening_cash: number;
+  closed_at: string | null;
   cash_sales: number;
   qr_sales: number;
-  expected_cash: number;
-  counted_cash?: number;
-  variance?: number;
+  paid_orders_count: number;
+  expected_cash_so_far: number;
+  expected_cash: number | null;
+  counted_cash: number | null;
+  variance: number | null;
+  variance_threshold: number;
   status: 'OPEN' | 'CLOSED' | 'PENDING_APPROVAL';
-  opened_at: string;
-  closed_at?: string;
-  approved_at?: string;
-  approved_by?: BackendUser;
-  approval_note?: string;
+  approved_by: number | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
 }
 
+/**
+ * Safe number parsing - returns number (never NaN).
+ * If value is null/undefined or NaN, returns 0.
+ * Used for required numeric fields that should never be NaN in UI.
+ */
+const safeNum = (value: number | null | undefined): number => {
+  if (value === null || value === undefined) return 0;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * Safe optional number parsing - returns number | undefined.
+ * Returns undefined if value is null/undefined or NaN.
+ * Used for optional numeric fields like countedCash, variance.
+ */
+const safeNumOpt = (value: number | null | undefined): number | undefined => {
+  if (value === null || value === undefined) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+};
+
 export const transformBackendShift = (backend: BackendShift): Shift => ({
-  id: backend.id,
-  shiftId: backend.id,
-  cashierId: backend.cashier_id,
+  // Backend only returns shift_id, no id or shiftId fields
+  id: safeNum(backend.shift_id),
+  shiftId: safeNum(backend.shift_id),
+  cashierId: safeNum(backend.cashier_id),
   cashierName: backend.cashier_name,
-  openingCash: backend.opening_cash,
-  cashSales: backend.cash_sales,
-  qrSales: backend.qr_sales,
-  expectedCash: backend.expected_cash,
-  countedCash: backend.counted_cash,
-  variance: backend.variance,
+  openingCash: safeNum(backend.opening_cash),
+  cashSales: safeNum(backend.cash_sales),
+  qrSales: safeNum(backend.qr_sales),
+  expectedCash: safeNum(backend.expected_cash ?? backend.expected_cash_so_far),
+  countedCash: safeNumOpt(backend.counted_cash),
+  variance: safeNumOpt(backend.variance),
+  varianceThreshold: safeNum(backend.variance_threshold),
   status: backend.status,
   openedAt: backend.opened_at,
-  closedAt: backend.closed_at,
-  approvedAt: backend.approved_at,
-  approvedBy: backend.approved_by ? transformBackendUser(backend.approved_by) : undefined,
-  approvalNote: backend.approval_note,
+  closedAt: backend.closed_at ?? undefined,
+  approvedAt: backend.approved_at ?? undefined,
+  approvedByName: backend.approved_by_name ?? undefined,
 });
 
 // ============================================================================
