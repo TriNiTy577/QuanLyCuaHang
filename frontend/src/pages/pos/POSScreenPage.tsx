@@ -290,18 +290,9 @@ export const POSScreenPage = () => {
             Ca đang mở
           </Badge>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-surface-600 hidden sm:inline">
-            Thu ngân: <span className="font-medium text-surface-900">{cashierName}</span>
-          </span>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            <BanknoteIcon className="h-4 w-4 text-gray-500" />
-            <span>Đóng ca</span>
-          </button>
-        </div>
+        <span className="text-sm text-surface-600 hidden sm:inline">
+          Thu ngân: <span className="font-medium text-surface-900">{cashierName}</span>
+        </span>
       </div>
 
       {/* Main Content - 2 column layout */}
