@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Sales;
 
+use App\Audit\AuditService;
 use App\Common\ApiException;
 use App\Common\Response;
 use App\Inventory\InventoryService;
@@ -14,11 +15,13 @@ final class SalesService
 {
     private PDO $pdo;
     private InventoryService $inventory;
+    private ?AuditService $audit;
 
-    public function __construct(PDO $pdo, InventoryService $inventory)
+    public function __construct(PDO $pdo, InventoryService $inventory, ?AuditService $audit = null)
     {
         $this->pdo       = $pdo;
         $this->inventory = $inventory;
+        $this->audit     = $audit;
     }
 
     /**
@@ -62,6 +65,7 @@ final class SalesService
      */
     public function getOrder(int $orderId): array
     {
+        $this->inventory->expireStaleQrPayments();
         $stmt = $this->pdo->prepare("SELECT * FROM sales_order WHERE order_id = ?");
         $stmt->execute([$orderId]);
         $order = $stmt->fetch();
@@ -99,23 +103,30 @@ final class SalesService
         $payment = null;
         $pStmt = $this->pdo->prepare("
             SELECT p.payment_id, p.method, p.amount, p.status, p.paid_at,
-                   cp.cash_given, cp.change_amount
+                   cp.cash_given, cp.change_amount,
+                   qp.qr_content, qp.expires_at, qp.bank_txn_id, qp.confirm_method
             FROM payment p
             LEFT JOIN cash_payment cp ON cp.payment_id = p.payment_id
-            WHERE p.order_id = ? AND p.status = 'SUCCESS'
+            LEFT JOIN qr_payment qp ON qp.payment_id = p.payment_id
+            WHERE p.order_id = ?
+            ORDER BY (p.status = 'SUCCESS') DESC, (p.status = 'PENDING') DESC, p.payment_id DESC
             LIMIT 1
         ");
         $pStmt->execute([$orderId]);
         $pRow = $pStmt->fetch();
         if ($pRow) {
             $payment = [
-                'payment_id'    => (int)$pRow['payment_id'],
-                'method'        => $pRow['method'],
-                'amount'        => (int)$pRow['amount'],
-                'status'        => $pRow['status'],
-                'cash_given'    => $pRow['cash_given'] !== null ? (int)$pRow['cash_given'] : null,
-                'change_amount' => $pRow['change_amount'] !== null ? (int)$pRow['change_amount'] : null,
-                'paid_at'       => Response::isoDateTime($pRow['paid_at']),
+                'payment_id'     => (int)$pRow['payment_id'],
+                'method'         => $pRow['method'],
+                'amount'         => (int)$pRow['amount'],
+                'status'         => $pRow['status'],
+                'cash_given'     => $pRow['cash_given'] !== null ? (int)$pRow['cash_given'] : null,
+                'change_amount'  => $pRow['change_amount'] !== null ? (int)$pRow['change_amount'] : null,
+                'qr_content'     => $pRow['qr_content'],
+                'expires_at'     => Response::isoDateTime($pRow['expires_at']),
+                'bank_txn_id'    => $pRow['bank_txn_id'],
+                'confirm_method' => $pRow['confirm_method'],
+                'paid_at'        => Response::isoDateTime($pRow['paid_at']),
             ];
         }
 
@@ -130,6 +141,49 @@ final class SalesService
             'items'        => $items,
             'payment'      => $payment,
         ];
+    }
+
+    /**
+     * Danh sách đơn hàng theo ca (hỗ trợ ShiftDetailPage & quản lý).
+     * @return array{items: array<int, array<string, mixed>>, total: int}
+     */
+    public function listOrders(?int $shiftId, ?int $cashierId, bool $isOwner): array
+    {
+        $this->inventory->expireStaleQrPayments();
+        $where = [];
+        $params = [];
+        if ($shiftId !== null && $shiftId > 0) {
+            $where[] = "o.shift_id = ?";
+            $params[] = $shiftId;
+        }
+        if (!$isOwner && $cashierId !== null) {
+            $where[] = "s.cashier_id = ?";
+            $params[] = $cashierId;
+        }
+        $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+
+        $stmt = $this->pdo->prepare("
+            SELECT o.order_id, o.ref_code, o.shift_id, o.status, o.total_amount, o.created_at, o.paid_at,
+                   (SELECT p.method FROM payment p WHERE p.order_id = o.order_id AND p.status = 'SUCCESS' LIMIT 1) AS payment_method
+            FROM sales_order o
+            JOIN shift s ON s.shift_id = o.shift_id
+            {$whereSql}
+            ORDER BY o.order_id DESC
+            LIMIT 200
+        ");
+        $stmt->execute($params);
+        $items = array_map(fn($r) => [
+            'order_id'       => (int)$r['order_id'],
+            'ref_code'       => $r['ref_code'],
+            'shift_id'       => (int)$r['shift_id'],
+            'status'         => $r['status'],
+            'total_amount'   => (int)$r['total_amount'],
+            'payment_method' => $r['payment_method'],
+            'created_at'     => Response::isoDateTime($r['created_at']),
+            'paid_at'        => Response::isoDateTime($r['paid_at']),
+        ], $stmt->fetchAll());
+
+        return ['items' => $items, 'total' => count($items)];
     }
 
     /**
@@ -277,15 +331,56 @@ final class SalesService
     }
 
     /**
-     * Hủy đơn nháp.
+     * Hủy đơn nháp (Thu ngân) hoặc hủy đơn Chờ xử lý PENDING_REVIEW để nhả tồn (Chủ cửa hàng, US-12).
      * @return array<string, mixed>
      */
-    public function cancelOrder(int $orderId): array
+    public function cancelOrder(int $orderId, ?int $actorId = null, bool $isOwner = false, string $reason = ''): array
     {
-        $this->requireDraftOrder($orderId);
-        $this->pdo->prepare("UPDATE sales_order SET status = 'CANCELLED' WHERE order_id = ?")
-            ->execute([$orderId]);
-        return $this->getOrder($orderId);
+        $stmt = $this->pdo->prepare("SELECT * FROM sales_order WHERE order_id = ?");
+        $stmt->execute([$orderId]);
+        $order = $stmt->fetch();
+        if (!$order) {
+            throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
+        }
+
+        if ($order['status'] === 'DRAFT') {
+            $this->pdo->prepare("UPDATE sales_order SET status = 'CANCELLED' WHERE order_id = ?")
+                ->execute([$orderId]);
+            return $this->getOrder($orderId);
+        }
+
+        if ($order['status'] === 'PENDING_REVIEW') {
+            if (!$isOwner) {
+                throw new ApiException(403, 'FORBIDDEN', 'Chỉ Chủ cửa hàng mới được hủy đơn Chờ xử lý');
+            }
+            $this->pdo->beginTransaction();
+            try {
+                $this->pdo->prepare("UPDATE payment SET status = 'CANCELLED' WHERE order_id = ? AND status = 'PENDING'")
+                    ->execute([$orderId]);
+                $this->pdo->prepare("UPDATE sales_order SET status = 'CANCELLED' WHERE order_id = ?")
+                    ->execute([$orderId]);
+                if ($this->audit !== null) {
+                    $this->audit->log(
+                        $actorId,
+                        'QR_EXCEPTION_CANCEL',
+                        'SALES_ORDER',
+                        $orderId,
+                        ['status' => 'PENDING_REVIEW', 'ref_code' => $order['ref_code']],
+                        ['status' => 'CANCELLED'],
+                        $reason !== '' ? $reason : 'Chủ cửa hàng hủy đơn Chờ xử lý và nhả tồn tạm giữ'
+                    );
+                }
+                $this->pdo->commit();
+            } catch (\Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+            return $this->getOrder($orderId);
+        }
+
+        throw new ApiException(409, 'ORDER_NOT_PAYABLE', 'Không thể hủy đơn hàng ở trạng thái hiện tại');
     }
 
     /**
@@ -436,6 +531,7 @@ final class SalesService
      */
     private function requireDraftOrder(int $orderId): array
     {
+        $this->inventory->expireStaleQrPayments();
         $stmt = $this->pdo->prepare("SELECT * FROM sales_order WHERE order_id = ?");
         $stmt->execute([$orderId]);
         $order = $stmt->fetch();

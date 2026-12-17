@@ -2,12 +2,11 @@
 declare(strict_types=1);
 
 /**
- * Front Controller cho REST API /api/v1/* (chạy trên XAMPP Apache + PHP 8.0)
+ * Front Controller cho REST API /api/v1/* (Đầy đủ Sprint 1–5 trên XAMPP Apache + PHP 8.0)
  */
 
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
-// Autoloader PSR-4 đơn giản cho namespace App\
 spl_autoload_register(function (string $class): void {
     $prefix = 'App\\';
     if (!str_starts_with($class, $prefix)) {
@@ -26,6 +25,7 @@ use App\Audit\AuditService;
 use App\Auth\AuthService;
 use App\Catalog\CategoryService;
 use App\Catalog\CsvImportService;
+use App\Catalog\PriceChangeService;
 use App\Catalog\SkuService;
 use App\Common\ApiException;
 use App\Common\Database;
@@ -35,18 +35,20 @@ use App\Common\Request;
 use App\Common\Response;
 use App\Common\Router;
 use App\Inventory\InventoryService;
+use App\Inventory\StockAdjustmentService;
+use App\Payment\PaymentService;
+use App\Report\AlertAndReportService;
 use App\Sales\SalesService;
 use App\Shift\ShiftService;
 use App\User\UserService;
 
 Env::load(dirname(__DIR__, 2) . '/.env');
 
-// Cho phép CORS khi phát triển bằng Vite dev server (cùng host)
 if (isset($_SERVER['HTTP_ORIGIN']) && str_starts_with($_SERVER['HTTP_ORIGIN'], 'http://localhost')) {
     header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
     header('Access-Control-Allow-Credentials: true');
     header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type');
+    header('Access-Control-Allow-Headers: Content-Type, X-Webhook-Signature');
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
         http_response_code(204);
         exit;
@@ -54,16 +56,20 @@ if (isset($_SERVER['HTTP_ORIGIN']) && str_starts_with($_SERVER['HTTP_ORIGIN'], '
 }
 
 try {
-    $pdo       = Database::connect();
-    $audit     = new AuditService($pdo);
-    $auth      = new AuthService($pdo, $audit);
-    $users     = new UserService($pdo, $audit);
+    $pdo        = Database::connect();
+    $audit      = new AuditService($pdo);
+    $auth       = new AuthService($pdo, $audit);
+    $users      = new UserService($pdo, $audit);
     $categories = new CategoryService($pdo);
-    $skus      = new SkuService($pdo);
-    $csvImport = new CsvImportService($pdo);
-    $inventory = new InventoryService($pdo);
-    $shifts    = new ShiftService($pdo, $audit);
-    $sales     = new SalesService($pdo, $inventory);
+    $skus       = new SkuService($pdo);
+    $prices     = new PriceChangeService($pdo, $audit);
+    $csvImport  = new CsvImportService($pdo);
+    $inventory  = new InventoryService($pdo);
+    $adjusts    = new StockAdjustmentService($pdo, $audit);
+    $shifts     = new ShiftService($pdo, $audit);
+    $sales      = new SalesService($pdo, $inventory, $audit);
+    $payments   = new PaymentService($pdo, $inventory, $sales, $audit);
+    $reports    = new AlertAndReportService($pdo, $inventory);
 
     $router = new Router();
 
@@ -134,7 +140,7 @@ try {
         Response::json($categories->update($req->paramInt('id'), $req->body));
     });
 
-    // --- SKUS (US-02 & US-03) ---
+    // --- SKUS & PRICE CHANGES & LABELS (US-02, US-03, US-04, US-05) ---
     $router->add('GET', '/skus', function (Request $req) use ($auth, $skus) {
         $auth->requireRoles($req, ['OWNER', 'CASHIER', 'WAREHOUSE']);
         $q      = $req->queryString('q');
@@ -160,6 +166,21 @@ try {
         Response::json($skus->update($req->paramInt('id'), $req->body));
     });
 
+    $router->add('POST', '/skus/{id}/price-changes', function (Request $req) use ($auth, $prices) {
+        $actor = $auth->requireRoles($req, ['OWNER']);
+        if (!isset($req->body['new_price']) || !is_numeric($req->body['new_price'])) {
+            throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập giá bán mới hợp lệ');
+        }
+        $reason = trim((string)($req->body['reason'] ?? ''));
+        Response::json($prices->changePrice($actor['user_id'], $req->paramInt('id'), (int)$req->body['new_price'], $reason), 201);
+    });
+
+    $router->add('GET', '/skus/{id}/stock-movements', function (Request $req) use ($auth, $inventory) {
+        $auth->requireRoles($req, ['WAREHOUSE', 'OWNER']);
+        $batchId = $req->queryString('batch_id') !== '' ? $req->queryInt('batch_id', 0) : null;
+        Response::json($inventory->getStockMovements($req->paramInt('id'), $batchId));
+    });
+
     $router->add('POST', '/skus/import/preview', function (Request $req) use ($auth, $csvImport) {
         $auth->requireRoles($req, ['OWNER']);
         $content = '';
@@ -179,7 +200,23 @@ try {
         Response::json($csvImport->confirm($importId));
     });
 
-    // --- GOODS RECEIPTS & INVENTORY (US-14) ---
+    $router->add('GET', '/label-reprints', function (Request $req) use ($auth, $prices) {
+        $auth->requireRoles($req, ['OWNER', 'WAREHOUSE']);
+        Response::json($prices->listLabelReprints($req->queryString('status')));
+    });
+
+    $router->add('POST', '/label-reprints/export', function (Request $req) use ($auth, $prices) {
+        $actor = $auth->requireRoles($req, ['OWNER']);
+        $ids = isset($req->body['ids']) && is_array($req->body['ids']) ? $req->body['ids'] : null;
+        Response::json($prices->exportLabels($actor['user_id'], $ids));
+    });
+
+    $router->add('POST', '/label-reprints/{id}/confirm', function (Request $req) use ($auth, $prices) {
+        $actor = $auth->requireRoles($req, ['WAREHOUSE']);
+        Response::json($prices->confirmLabelReplaced($actor['user_id'], $req->paramInt('id')));
+    });
+
+    // --- GOODS RECEIPTS, INVENTORY & STOCK ADJUSTMENTS (US-14, US-16, US-17) ---
     $router->add('GET', '/goods-receipts', function (Request $req) use ($auth, $inventory) {
         $auth->requireRoles($req, ['WAREHOUSE', 'OWNER']);
         Response::json($inventory->listReceipts($req->queryInt('page', 1), $req->queryInt('size', 20)));
@@ -214,6 +251,28 @@ try {
         ));
     });
 
+    $router->add('GET', '/stock-adjustments', function (Request $req) use ($auth, $adjusts) {
+        $auth->requireRoles($req, ['WAREHOUSE', 'OWNER']);
+        Response::json($adjusts->list($req->queryString('status')));
+    });
+
+    $router->add('POST', '/stock-adjustments', function (Request $req) use ($auth, $adjusts) {
+        $actor = $auth->requireRoles($req, ['WAREHOUSE']);
+        Response::json($adjusts->propose($actor['user_id'], $req->body), 201);
+    });
+
+    $router->add('POST', '/stock-adjustments/{id}/approve', function (Request $req) use ($auth, $adjusts) {
+        $actor = $auth->requireRoles($req, ['OWNER']);
+        $note = trim((string)($req->body['decision_note'] ?? $req->body['note'] ?? ''));
+        Response::json($adjusts->approve($actor['user_id'], $req->paramInt('id'), $note));
+    });
+
+    $router->add('POST', '/stock-adjustments/{id}/reject', function (Request $req) use ($auth, $adjusts) {
+        $actor = $auth->requireRoles($req, ['OWNER']);
+        $note = trim((string)($req->body['decision_note'] ?? $req->body['note'] ?? ''));
+        Response::json($adjusts->reject($actor['user_id'], $req->paramInt('id'), $note));
+    });
+
     // --- SHIFTS (US-09) ---
     $router->add('POST', '/shifts/open', function (Request $req) use ($auth, $shifts) {
         $actor = $auth->requireRoles($req, ['CASHIER']);
@@ -235,11 +294,22 @@ try {
         Response::json($shifts->listShifts($req->queryString('status'), $cashierFilter));
     });
 
-    $router->add('POST', '/shifts/{id}/close', function (Request $req) use ($auth, $shifts) {
+    $router->add('GET', '/shifts/{id}', function (Request $req) use ($auth, $shifts) {
+        $actor = $auth->requireRoles($req, ['OWNER', 'CASHIER']);
+        $isOwner = in_array('OWNER', $actor['roles'], true);
+        $shift = $shifts->getShiftById($req->paramInt('id'));
+        if (!$isOwner && (int)$shift['cashier_id'] !== $actor['user_id']) {
+            throw new ApiException(403, 'FORBIDDEN', 'Không đủ quyền');
+        }
+        Response::json($shift);
+    });
+
+    $router->add('POST', '/shifts/{id}/close', function (Request $req) use ($auth, $shifts, $inventory) {
         $actor = $auth->requireRoles($req, ['CASHIER']);
         if (!isset($req->body['counted_cash']) || !is_numeric($req->body['counted_cash'])) {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập số tiền thực đếm hợp lệ');
         }
+        $inventory->expireStaleQrPayments();
         $isOwner = in_array('OWNER', $actor['roles'], true);
         Response::json($shifts->closeShift($actor['user_id'], $req->paramInt('id'), (int)$req->body['counted_cash'], $isOwner));
     });
@@ -250,18 +320,14 @@ try {
         Response::json($shifts->approveShift($actor['user_id'], $req->paramInt('id'), $note));
     });
 
-    $router->add('GET', '/shifts/{id}', function (Request $req) use ($auth, $shifts) {
-        $actor = $auth->requireRoles($req, ['OWNER', 'CASHIER']);
+    // --- SALES, POS & QR PAYMENTS (US-07, US-08, US-10, US-11, US-12, US-13, US-15) ---
+    $router->add('GET', '/orders', function (Request $req) use ($auth, $sales) {
+        $actor = $auth->requireRoles($req, ['CASHIER', 'OWNER']);
         $isOwner = in_array('OWNER', $actor['roles'], true);
-        // Owner can view any shift, Cashier can only view their own shifts
-        $shift = $shifts->getShiftById($req->paramInt('id'));
-        if (!$isOwner && (int)$shift['cashier_id'] !== $actor['user_id']) {
-            throw new ApiException(403, 'FORBIDDEN', 'Không đủ quyền xem ca làm việc này');
-        }
-        Response::json($shift);
+        $shiftId = $req->queryString('shift_id') !== '' ? $req->queryInt('shift_id', 0) : null;
+        Response::json($sales->listOrders($shiftId, $actor['user_id'], $isOwner));
     });
 
-    // --- SALES & POS (US-07, US-08, US-15) ---
     $router->add('POST', '/orders', function (Request $req) use ($auth, $sales) {
         $actor = $auth->requireRoles($req, ['CASHIER']);
         Response::json($sales->createOrder($actor['user_id']), 201);
@@ -291,8 +357,10 @@ try {
     });
 
     $router->add('POST', '/orders/{id}/cancel', function (Request $req) use ($auth, $sales) {
-        $auth->requireRoles($req, ['CASHIER']);
-        Response::json($sales->cancelOrder($req->paramInt('id')));
+        $actor = $auth->requireRoles($req, ['CASHIER', 'OWNER']);
+        $isOwner = in_array('OWNER', $actor['roles'], true);
+        $reason = trim((string)($req->body['reason'] ?? ''));
+        Response::json($sales->cancelOrder($req->paramInt('id'), $actor['user_id'], $isOwner, $reason));
     });
 
     $router->add('POST', '/orders/{id}/payments/cash', function (Request $req) use ($auth, $sales) {
@@ -301,6 +369,122 @@ try {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập số tiền khách đưa');
         }
         Response::json($sales->payCash($actor['user_id'], $req->paramInt('id'), (int)$req->body['cash_given']));
+    });
+
+    $router->add('POST', '/orders/{id}/payments/qr', function (Request $req) use ($auth, $payments) {
+        $actor = $auth->requireRoles($req, ['CASHIER']);
+        Response::json($payments->createQrPayment($actor['user_id'], $req->paramInt('id')), 201);
+    });
+
+    $router->add('POST', '/payments/{id}/cancel', function (Request $req) use ($auth, $payments) {
+        $actor = $auth->requireRoles($req, ['CASHIER']);
+        Response::json($payments->cancelQrPayment($actor['user_id'], $req->paramInt('id')));
+    });
+
+    $router->add('POST', '/payments/{id}/manual-confirm', function (Request $req) use ($auth, $payments) {
+        $actor = $auth->requireRoles($req, ['OWNER']);
+        $bankTxnId = trim((string)($req->body['bank_txn_id'] ?? ''));
+        $note = trim((string)($req->body['note'] ?? ''));
+        Response::json($payments->manualConfirm($actor['user_id'], $req->paramInt('id'), $bankTxnId, $note));
+    });
+
+    // --- WEBHOOK & QR EXCEPTIONS (US-11, US-12) ---
+    $router->add('POST', '/webhooks/payment', function (Request $req) use ($payments) {
+        $sig = $req->header('X-Webhook-Signature');
+        Response::json($payments->handleWebhook($req->rawBody, $sig));
+    });
+
+    $router->add('GET', '/qr-exceptions', function (Request $req) use ($auth, $payments) {
+        $auth->requireRoles($req, ['OWNER']);
+        Response::json($payments->listQrExceptions());
+    });
+
+    $router->add('POST', '/webhook-events/{id}/resolve', function (Request $req) use ($auth, $payments) {
+        $actor = $auth->requireRoles($req, ['OWNER']);
+        $note = trim((string)($req->body['note'] ?? $req->body['resolution_note'] ?? ''));
+        Response::json($payments->resolveWebhookEvent($actor['user_id'], $req->paramInt('id'), $note));
+    });
+
+    // --- ALERTS, DASHBOARD, REPORTS & AUDIT LOGS (US-18, US-19, US-20, US-21, US-22) ---
+    $router->add('GET', '/alerts', function (Request $req) use ($auth, $reports) {
+        $auth->requireRoles($req, ['WAREHOUSE', 'OWNER']);
+        Response::json($reports->getAlerts());
+    });
+
+    $router->add('GET', '/dashboard/summary', function (Request $req) use ($auth, $reports) {
+        $auth->requireRoles($req, ['OWNER']);
+        Response::json($reports->getDashboardSummary());
+    });
+
+    $router->add('GET', '/reports/revenue', function (Request $req) use ($auth, $reports) {
+        $auth->requireRoles($req, ['OWNER']);
+        $data = $reports->getRevenueReport(
+            $req->queryString('from'),
+            $req->queryString('to'),
+            $req->queryString('group', 'day')
+        );
+        if (strtolower($req->queryString('format')) === 'csv') {
+            $rows = array_map(fn($r) => [
+                $r['period'], $r['order_count'], $r['cash_total'], $r['qr_total'], $r['grand_total'],
+            ], $data['items']);
+            AlertAndReportService::sendCsvDownload(
+                "bao_cao_doanh_thu_{$data['from']}_{$data['to']}.csv",
+                ['Kỳ báo cáo', 'Số đơn', 'Tiền mặt (đ)', 'QR (đ)', 'Tổng doanh thu (đ)'],
+                $rows
+            );
+        }
+        Response::json($data);
+    });
+
+    $router->add('GET', '/reports/qr-reconciliation', function (Request $req) use ($auth, $reports) {
+        $auth->requireRoles($req, ['OWNER']);
+        $data = $reports->getQrReconciliationReport(
+            $req->queryString('from'),
+            $req->queryString('to')
+        );
+        if (strtolower($req->queryString('format')) === 'csv') {
+            $rows = array_map(fn($r) => [
+                $r['ref_code'], $r['amount'], $r['payment_status'], $r['order_status'], $r['confirm_method'] ?? '', $r['bank_txn_id'] ?? '', $r['paid_at'] ?? '',
+            ], $data['items']);
+            AlertAndReportService::sendCsvDownload(
+                "doi_soat_qr_{$data['from']}_{$data['to']}.csv",
+                ['Mã đơn', 'Số tiền (đ)', 'TT Thanh toán', 'TT Đơn', 'Phương thức xác nhận', 'Mã GD ngân hàng', 'Thời điểm thanh toán'],
+                $rows
+            );
+        }
+        Response::json($data);
+    });
+
+    $router->add('GET', '/reports/inventory', function (Request $req) use ($auth, $reports) {
+        $auth->requireRoles($req, ['OWNER']);
+        $data = $reports->getInventoryAndLossReport(
+            $req->queryString('from'),
+            $req->queryString('to')
+        );
+        if (strtolower($req->queryString('format')) === 'csv') {
+            $rows = array_map(fn($r) => [
+                $r['adjustment_id'], $r['internal_code'], $r['sku_name'], $r['unit'], $r['expiry_date'] ?? '', $r['reason_type'], $r['loss_qty'], $r['reason_note'], $r['approved_by_name'] ?? '', $r['decided_at'] ?? '',
+            ], $data['items']);
+            AlertAndReportService::sendCsvDownload(
+                "bao_cao_hao_hut_{$data['from']}_{$data['to']}.csv",
+                ['Mã phiếu', 'Mã nội bộ', 'Tên sản phẩm', 'ĐVT', 'HSD', 'Loại hao hụt', 'SL hao hụt', 'Lý do', 'Người duyệt', 'Thời điểm duyệt'],
+                $rows
+            );
+        }
+        Response::json($data);
+    });
+
+    $router->add('GET', '/audit-logs', function (Request $req) use ($auth, $reports) {
+        $auth->requireRoles($req, ['OWNER']);
+        $userId = $req->queryString('user_id') !== '' ? $req->queryInt('user_id', 0) : null;
+        Response::json($reports->listAuditLogs(
+            $userId,
+            $req->queryString('action'),
+            $req->queryString('from'),
+            $req->queryString('to'),
+            $req->queryInt('page', 1),
+            $req->queryInt('size', 30)
+        ));
     });
 
     $router->dispatch(Request::fromGlobals());

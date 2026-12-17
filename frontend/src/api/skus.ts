@@ -70,9 +70,7 @@ export const skusApi = {
   async previewImport(file: File): Promise<CsvPreviewResponse> {
     const formData = new FormData();
     formData.append('file', file);
-    const { data } = await apiClient.post(ENDPOINTS.SKUS.IMPORT_PREVIEW, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const { data } = await apiClient.post(ENDPOINTS.SKUS.IMPORT_PREVIEW, formData);
     return transformBackendCsvPreviewResponse(data);
   },
 

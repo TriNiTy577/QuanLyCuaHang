@@ -211,7 +211,6 @@ export function SkuFormModal({ isOpen, onClose, sku }: SkuFormModalProps) {
           name: values.name.trim(),
           barcode: barcodePayload,
           unit: values.unit.trim(),
-          price: values.price,
           min_stock: values.min_stock,
           has_expiry: values.has_expiry,
           status: values.status,
@@ -326,10 +325,16 @@ export function SkuFormModal({ isOpen, onClose, sku }: SkuFormModalProps) {
                 type="number"
                 min="0"
                 step="100"
+                disabled={isEdit}
                 {...register('price')}
                 error={errors.price?.message}
                 onFocus={(e) => e.currentTarget.select()}
               />
+              {isEdit && (
+                <p className="text-xs text-surface-500">
+                  Dùng nút &quot;Đổi giá&quot; ở bảng SKU để cập nhật giá và lập danh sách tem in lại.
+                </p>
+              )}
             </div>
           </div>
 
