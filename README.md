@@ -34,7 +34,7 @@
 ## 4. Cấu trúc dự án
 
 ```
-d:\1
+d:\QuanLyCuaHang
 ├── backend/                # REST API PHP 8 (/api/v1) theo mô-đun
 │   ├── public/             # Front controller index.php + .htaccess
 │   ├── src/                # auth, user, catalog, inventory, sales, payment, shift, report, audit, common
