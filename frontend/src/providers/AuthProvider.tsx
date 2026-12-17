@@ -5,12 +5,13 @@ import { transformBackendUser } from '@/api/transformers';
 import type { BackendUser } from '@/types/api';
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const { setUser, setLoading } = useAuthStore();
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const setUser = useAuthStore((s) => s.setUser);
+  const setLoading = useAuthStore((s) => s.setLoading);
 
   useEffect(() => {
     const initAuth = async () => {
       try {
-        // Try to get current user from backend
         const response = await apiClient.get<BackendUser>('/auth/me');
         if (response.data) {
           setUser(transformBackendUser(response.data));
@@ -18,7 +19,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setUser(null);
         }
       } catch {
-        // Not authenticated or error - user stays null
         setUser(null);
       } finally {
         setLoading(false);
@@ -28,10 +28,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     initAuth();
   }, [setUser, setLoading]);
 
-  // If still loading, don't render children yet (or show loading)
-  if (useAuthStore.getState().isLoading) {
+  if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-surface-50">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
       </div>
     );

@@ -7,6 +7,9 @@ final class Request
 {
     public string $method;
     public string $path;
+    public string $rawBody;
+    /** @var array<string, string> */
+    public array $headers;
     /** @var array<string, mixed> */
     public array $query;
     /** @var array<string, mixed> */
@@ -30,7 +33,9 @@ final class Request
         array $query = [],
         array $body = [],
         array $cookies = [],
-        array $files = []
+        array $files = [],
+        string $rawBody = '',
+        array $headers = []
     ) {
         $this->method  = strtoupper($method);
         $this->path    = $path;
@@ -38,6 +43,19 @@ final class Request
         $this->body    = $body;
         $this->cookies = $cookies;
         $this->files   = $files;
+        $this->rawBody = $rawBody;
+        $this->headers = $headers;
+    }
+
+    public function header(string $name): string
+    {
+        $target = strtolower($name);
+        foreach ($this->headers as $k => $v) {
+            if (strtolower($k) === $target) {
+                return (string)$v;
+            }
+        }
+        return '';
     }
 
     public static function fromGlobals(): self
@@ -52,11 +70,12 @@ final class Request
         $path = '/' . trim($path, '/');
 
         $raw = file_get_contents('php://input');
+        $rawStr = $raw !== false ? $raw : '';
         $body = [];
-        if ($raw !== false && trim($raw) !== '') {
+        if (trim($rawStr) !== '') {
             $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-            if (str_contains($contentType, 'application/json') || str_starts_with(trim($raw), '{') || str_starts_with(trim($raw), '[')) {
-                $decoded = json_decode($raw, true);
+            if (str_contains($contentType, 'application/json') || str_starts_with(trim($rawStr), '{') || str_starts_with(trim($rawStr), '[')) {
+                $decoded = json_decode($rawStr, true);
                 if (is_array($decoded)) {
                     $body = $decoded;
                 }
@@ -66,7 +85,15 @@ final class Request
             $body = $_POST;
         }
 
-        return new self($method, $path, $_GET, $body, $_COOKIE, $_FILES);
+        $headers = [];
+        foreach ($_SERVER as $k => $v) {
+            if (str_starts_with($k, 'HTTP_')) {
+                $hName = str_replace('_', '-', strtolower(substr($k, 5)));
+                $headers[$hName] = (string)$v;
+            }
+        }
+
+        return new self($method, $path, $_GET, $body, $_COOKIE, $_FILES, $rawStr, $headers);
     }
 
     public function queryString(string $key, string $default = ''): string

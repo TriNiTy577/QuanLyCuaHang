@@ -1,70 +1,79 @@
-# DEMO.md — Kịch bản Demo Sprint 1–2 (Chạy trên XAMPP)
+# DEMO.md — Kịch bản Demo Đầy đủ Sprint 1–5 (Chạy trên XAMPP)
 
-Đảm bảo Apache và MySQL đang chạy trong XAMPP, đã triển khai bằng `deploy-xampp.ps1 -FreshDb`, truy cập `http://localhost/taphoa`.
+Đảm bảo Apache và MySQL đang chạy trong XAMPP, đã triển khai bằng `deploy-xampp.ps1 -FreshDb`, truy cập:
+- **Ứng dụng chính:** `http://localhost/taphoa`
+- **Cổng giả lập Webhook QR (PoC-2):** `http://localhost/taphoa/payment-simulator/`
 
 ---
 
-## Bước 1 — Quản lý tài khoản & Phân quyền (`US-01`, `US-06`)
+## Phần A — Sprint 1–2 (Nền tảng, Nhập kho, Bán hàng tiền mặt, FEFO, Ca)
+
+### Bước 1 — Quản lý tài khoản & Phân quyền (`US-01`, `US-06`)
 1. Đăng nhập `owner` / `Owner@123` → vào **Trang chủ Chủ cửa hàng**.
 2. Vào **Tài khoản** → bấm **Thêm tài khoản**, tạo `thungan01` (vai trò Thu ngân) và `kho01` (vai trò Nhân viên kho) → thấy hộp thoại hiển thị mật khẩu tạm một lần có nút sao chép (**AC6.1**).
 3. Thử tạo lại `THUNGAN01` → báo lỗi `Tên đăng nhập đã tồn tại` (**AC6.2**).
-4. Bấm **Vai trò** ở dòng `thungan01`, tích thêm **Nhân viên kho** → Lưu. Đăng nhập `thungan01` (hoặc tải lại trang) sẽ thấy menu gộp cả POS, Ca làm việc, Nhập kho, Tồn kho mà không thấy Danh mục/Tài khoản (**AC6.3**, **AC1.4**).
-5. Tại tài khoản `owner`, nút **Khóa** bị vô hiệu hóa (và nếu gỡ vai trò Chủ cuối cùng sẽ bị chặn `LAST_OWNER`) (**AC6.6**).
+4. Bấm **Vai trò** ở dòng `thungan01`, tích thêm **Nhân viên kho** → Lưu. Đăng nhập `thungan01` sẽ thấy menu gộp cả POS, Ca làm việc, Nhập kho, Tồn kho mà không thấy Danh mục/Tài khoản (**AC6.3**, **AC1.4**).
+5. Tại tài khoản `owner`, nút **Khóa** bị vô hiệu hóa (và gỡ vai trò Chủ cuối cùng bị chặn `LAST_OWNER`) (**AC6.6**).
 
-## Bước 2 — Quản lý Danh mục SKU (`US-02`)
-1. Vào **Danh mục SKU** → bấm **Thêm SKU**, tạo sản phẩm mới với mã vạch hợp lệ → xuất hiện ngay trong danh sách (**AC2.1**).
-2. Tạo SKU khác với cùng mã vạch `8934673100053` → báo lỗi ngay tại trường mã vạch `Mã vạch đã có trong danh mục` (**AC2.2**).
-3. Tạo SKU mới để trống mã vạch → hệ thống tự gán mã nội bộ `NB000000XX` (**AC2.3**).
-4. Bấm **Ngừng bán** trên một SKU → xác nhận → trạng thái đổi sang `Ngừng bán`, lịch sử đơn và tồn vẫn giữ (**AC2.4**).
+### Bước 2 — Quản lý Danh mục SKU & Nhập CSV 300 dòng (`US-02`, `US-03`)
+1. Vào **Danh mục SKU** → tạo SKU có mã vạch, tạo SKU trùng mã vạch (bị chặn), tạo SKU không mã vạch (tự gán `NB...`), và ngừng bán 1 SKU.
+2. Bấm **Nhập từ CSV**:
+   - Tải `sample-data/skus_broken_header.csv` → từ chối cả file, nêu rõ thiếu cột `price`.
+   - Tải `sample-data/skus_300.csv` → xem trước **300 dòng: 295 hợp lệ, 5 lỗi** → bấm **Lưu 295 dòng hợp lệ**.
 
-## Bước 3 — Nhập danh mục từ CSV 300 dòng (`US-03`)
-1. Vào **Danh mục SKU** → **Nhập từ CSV**.
-2. Tải tệp `sample-data/skus_broken_header.csv` (thiếu cột `price`) → từ chối cả file và nêu rõ cột thiếu `price` (**AC3.2**).
-3. Tải tệp `sample-data/skus_300.csv` → bảng xem trước hiển thị **300 dòng: 295 hợp lệ, 5 lỗi** (5 dòng lỗi đưa lên đầu, tô đỏ kèm lý do, gồm dòng trùng mã `8934673100053` đã có trong DB) (**AC3.1**, **AC3.3**).
-4. Bấm **Lưu 295 dòng hợp lệ** → hoàn tất và có nút tải danh sách 5 dòng lỗi ra CSV.
-
-## Bước 4 — Nhập kho & Kiểm tra quyền (`US-14`, `US-01`)
+### Bước 3 — Nhập kho & Kiểm tra quyền (`US-14`, `US-01`)
 1. Đăng xuất, đăng nhập `warehouse` / `Warehouse@123`.
-2. Gõ trực tiếp URL `http://localhost/taphoa/catalog` → hiển thị trang **Không đủ quyền** (và API trả `403 FORBIDDEN` kèm ghi `AUDIT_LOG ACCESS_DENIED`) (**AC1.2**).
-3. Tại **Nhập kho**:
-   - Quét mã lạ `9999999999` → báo `Mã chưa có trong danh mục` (**AC14.5**).
-   - Quét `8934673100053` (Mì gói có HSD), để trống HSD rồi xác nhận → chỉ rõ trường HSD còn thiếu (**AC14.2**).
-   - Chọn HSD là ngày hôm nay hoặc quá khứ → báo `Hàng đã hết hạn` (**AC14.3**).
-   - Nhập số phiếu giao `PG-001`, số lượng `100`, HSD tương lai → xác nhận thành công (**AC14.1**).
-   - Lập lại phiếu với số `PG-001` → báo `Đã nhập trước đó`, tồn không tăng thêm (**AC14.4**).
-   - Quét `NB00000006` (Rau muống không có HSD) → không hiện ô HSD, nhập thành công (**AC14.6**).
-4. Sang trang **Tồn kho** → thấy tồn khả dụng tăng ngay và hiển thị từng đợt hàng.
+2. Gõ trực tiếp `http://localhost/taphoa/users` → bị chặn quyền (**AC1.2**).
+3. Tại **Nhập kho**: thử mã lạ `9999999999`, thiếu HSD cho hàng có hạn, HSD quá khứ, nhập phiếu `PG-001` thành công, nhập trùng `PG-001` bị chặn, nhập hàng không HSD (`NB00000006`).
 
-## Bước 5 — Bán hàng POS & Cổng ca (`US-09`, `US-07`, `US-15`)
-1. Đăng xuất, đăng nhập `cashier` / `Cashier@123` → vào thẳng **POS**.
-2. Chưa mở ca → hộp thoại **Mở ca** bắt buộc xuất hiện (**AC9.1**). Nhập `1.000.000đ` → xác nhận mở ca (**AC9.2**).
-3. Quét / nhập mã:
-   - `8934673100015` (Sữa tươi 1L demo FEFO) → thêm dòng SL 1; quét lại tăng thành 2 (**AC7.1**).
-   - `0000000000` → báo `Không tìm thấy mã vạch`, giỏ không đổi (**AC7.2**).
-   - `8934673100046` (Bánh quy ngừng bán) → báo `Hàng đã ngừng bán` (**AC7.4**).
-   - `8934673100039` (Sữa chua hết hạn) → báo `Hết hàng còn hạn` (**AC15.4**).
-   - `8934673100022` (Nước ngọt tồn 1) → thêm 1 được, bấm `+` thành 2 bị chặn báo không đủ hàng (**AC7.5**).
-   - Xóa một dòng → tổng tiền tính lại ngay (**AC7.3**).
+### Bước 4 — Bán hàng POS, Tiền mặt, FEFO & Đóng ca (`US-07`, `US-08`, `US-09`, `US-15`)
+1. Đăng xuất, đăng nhập `cashier` / `Cashier@123` → hộp thoại **Mở ca** bắt buộc → nhập `1.000.000đ`.
+2. Quét `8934673100015` (Sữa tươi FEFO), `8934673100084` (Gạo ST25 150.000đ) → nhấn `F9` → thử nhập `100.000đ` (báo thiếu), nhập `200.000đ` (thối `50.000đ`) → hoàn tất & in hóa đơn.
+3. Mở **Tồn kho** kiểm tra đợt HSD gần nhất giảm trước (**FEFO**).
+4. Đóng ca lệch ≤ 50.000đ (tự khóa) và đóng ca lệch > 50.000đ (chờ Chủ duyệt tại **Ca làm việc**).
 
-## Bước 6 — Thanh toán tiền mặt & FEFO (`US-08`, `US-15`)
-1. Tạo giỏ tổng `150.000đ` (ví dụ quét `8934673100084` Gạo ST25 150.000đ hoặc 3 chai Dầu ăn `8934673100060`). Nhấn `F9`.
-2. Nhập khách đưa `100.000đ` → hiện `Còn thiếu 50.000đ`, nút **Hoàn tất đơn** bị khóa (**AC8.2**).
-3. Nhập `200.000đ` (hoặc bấm nút gợi ý `200.000đ`) → hiển thị tiền thối `50.000đ` cực lớn → nhấn `Enter` → hoàn tất, hiện mã tham chiếu `HD...` (**AC8.1**).
-4. Bán thêm 1 hộp `8934673100015` (Sữa tươi FEFO) → nhận mã tham chiếu khác (**AC8.3**).
-5. Mở **Tồn kho**, bấm mở rộng `Sữa tươi hộp 1L (demo FEFO)` → thấy **Đợt A (hết hạn sau 9 ngày)** giảm từ 5 xuống 4, **Đợt B (40 ngày)** vẫn nguyên 20 (**AC15.3**).
+---
 
-## Bước 7 — Chống bán âm đồng thời (`US-15` / PoC-1)
-1. Mở 2 cửa sổ trình duyệt cùng đăng nhập `cashier`, cùng thêm `8934673100022` (tồn = 1) vào giỏ.
-2. Nhấn thanh toán tiền mặt gần như đồng thời ở cả 2 cửa sổ → **đúng 1 đơn thành công**, đơn còn lại báo `Không đủ hàng`, tồn cuối bằng `0` (**AC15.2**).
-3. Chạy kiểm thử tự động 10 tiến trình đồng thời ở Bước 9 để chứng minh ở quy mô lớn.
+## Phần B — Sprint 3 (Thanh toán QR động, Webhook HMAC PoC-2 & Ngoại lệ QR)
 
-## Bước 8 — Đóng ca & Duyệt chênh lệch (`US-09`)
-1. Bấm **Đóng ca** trên POS → thấy rõ quỹ đầu ca, tiền mặt thu trong ca, tiền QR (không vào két), tiền mặt kỳ vọng (**AC9.3**).
-2. Nhập số thực đếm lệch thiếu `20.000đ` (≤ 50.000đ) → ca khóa ngay (`Đã đóng`), hiện biên bản có nút **In biên bản** (**AC9.4**).
-3. Mở ca mới `1.000.000đ` rồi đóng ca với thực đếm `880.000đ` (lệch thiếu `120.000đ` > 50.000đ) → ca chuyển sang **Chờ xác nhận** (**AC9.5**).
-4. Đăng nhập `owner` → ngay tại **Trang chủ** thấy thẻ **Ca chờ xác nhận** → bấm **Xác nhận**, nhập ghi chú → ca chuyển `Đã đóng` và ghi `AUDIT_LOG SHIFT_APPROVE`.
+### Bước 5 — Thanh toán QR thành công qua `payment-simulator/` (`US-10`, `US-11`)
+1. Ở tài khoản `cashier` (đã mở ca), thêm 1 sản phẩm vào giỏ trên **POS** → bấm **Thanh toán QR**.
+2. Hộp thoại hiện **mã QR thật** (VietQR), số tiền, mã đơn (`HD...`), đồng hồ đếm ngược **05:00** và nút **Mở cổng giả lập Webhook**.
+3. Mở tab `http://localhost/taphoa/payment-simulator/`, nhập đúng **Mã đơn** & **Số tiền**:
+   - Bấm thử **Kịch bản 3: Sai chữ ký HMAC** → máy chủ trả `401 INVALID_SIGNATURE`, đơn vẫn ở trạng thái chờ.
+   - Bấm **Kịch bản 1: Thanh toán thành công (khớp số tiền)** → trong vòng 1–2 giây, hộp thoại QR trên POS tự phát hiện đơn đã `PAID`, phát tiếng bíp, trừ tồn FEFO và cho in hóa đơn!
+   - Bấm lại **Kịch bản 2: Gửi trùng Webhook (Idempotency)** với cùng mã giao dịch ngân hàng → máy chủ phản hồi `DUPLICATE`, tồn kho không bị trừ lần 2.
 
-## Bước 9 — Chạy bộ kiểm thử tự động
+### Bước 6 — Ngoại lệ QR & Xác nhận thủ công (`US-12`, `US-13`)
+1. Trên **POS**, tạo đơn QR mới → sang `payment-simulator/` bấm **Kịch bản 4: Sai số tiền** → đơn chuyển sang `PENDING_REVIEW` (vẫn giữ tồn, chưa trừ kho).
+2. Thử gửi **Kịch bản 5: Webhook trễ / sai mã đơn** → hệ thống ghi nhận vào bảng `WEBHOOK_EVENT` (`UNMATCHED`/`LATE`).
+3. Đăng nhập `owner` → badge đỏ trên mục **Ngoại lệ QR** hiện số lượng cần xử lý:
+   - Với đơn `PENDING_REVIEW` / `AWAITING_QR`: bấm **Xác nhận thủ công** (nhập mã giao dịch ngân hàng `FT...`) → đơn hoàn tất + trừ tồn FEFO (**US-13**), HOẶC bấm **Hủy đơn** kèm lý do → giải phóng tồn ngay (**US-12**).
+   - Với sự kiện `LATE`/`UNMATCHED`: bấm **Đánh dấu đã xử lý** kèm ghi chú đối soát.
+
+---
+
+## Phần C — Sprint 4 & Sprint 5 (Điều chỉnh tồn, Đổi giá & Tem, Cảnh báo, Thẻ kho, Báo cáo & CSV, Nhật ký)
+
+### Bước 7 — Điều chỉnh tồn kho & Thẻ kho (`US-16`, `US-17`)
+1. Đăng nhập `warehouse` → vào **Điều chỉnh tồn** → bấm **Đề xuất điều chỉnh**, chọn 1 đợt hàng, nhập số lượng âm (VD `-2`), loại lý do `Hư hỏng` và ghi chú → trạng thái `Chờ duyệt` (tồn chưa thay đổi).
+2. Đăng nhập `owner` → vào **Điều chỉnh tồn** → bấm **Duyệt** → tồn kho giảm ngay và ghi bút toán `ADJUST`.
+3. Vào **Tồn kho** → bấm nút **Lịch sử (Thẻ kho)** trên SKU vừa thao tác → xem toàn bộ chuỗi `RECEIPT`, `SALE`, `ADJUST` kèm tồn sau mỗi dòng (**US-17**).
+
+### Bước 8 — Đổi giá bán & Quy trình in/thay tem kệ (`US-04`, `US-05`)
+1. Đăng nhập `owner` → vào **Danh mục SKU** → bấm nút **Đổi giá** trên một SKU → nhập giá mới & lý do → lưu (đơn cũ vẫn giữ nguyên giá cũ).
+2. Vào **Tem giá cần in** → bấm **Xuất & In tem** → trình duyệt mở giao diện in 3 cột tối ưu cho giấy in tem; trạng thái chuyển sang `Đã xuất in`.
+3. Đăng nhập `warehouse` → vào **Tem giá cần in** → bấm **Xác nhận đã thay tem** → trạng thái chuyển `Đã thay tem`, badge giảm về 0 (**US-05**).
+
+### Bước 9 — Cảnh báo, Dashboard, Báo cáo + Xuất CSV & Nhật ký (`US-18`, `US-19`, `US-20`, `US-21`, `US-22`)
+1. Vào **Cảnh báo** (`owner` hoặc `warehouse`): xem 2 tab **Tồn kho thấp** và **Hàng sắp hết hạn / đã hết hạn**.
+2. Tại **Trang chủ (`owner`)**: kiểm tra KPI doanh thu hôm nay (Tiền mặt + QR), số đơn, và các thẻ cảnh báo điều hướng nhanh.
+3. Vào **Báo cáo**: xem đủ 3 tab **Doanh thu (theo ngày/ca)**, **Đối soát QR**, **Tồn kho & Hao hụt** → bấm **Xuất CSV** ở từng tab (mở bằng Microsoft Excel hiển thị đúng tiếng Việt nhờ UTF-8 BOM).
+4. Vào **Nhật ký hoạt động** (`owner`): lọc theo hành động (VD `PRICE_CHANGE`, `QR_MANUAL_CONFIRM`, `STOCK_ADJUST_APPROVE`, `ACCESS_DENIED`), bấm **Chi tiết** để xem so sánh JSON Trước / Sau (**US-21**).
+
+---
+
+## Kiểm thử tự động toàn hệ thống
 ```powershell
 C:\xampp\php\php.exe backend\tests\run_tests.php
 Set-Location frontend; npm.cmd test

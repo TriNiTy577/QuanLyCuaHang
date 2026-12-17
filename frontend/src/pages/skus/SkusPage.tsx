@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { PlusIcon, SearchIcon, RotateCcwIcon, Edit2Icon, UploadIcon } from 'lucide-react';
+import { PlusIcon, SearchIcon, RotateCcwIcon, Edit2Icon, UploadIcon, TagIcon } from 'lucide-react';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Input } from '@/components/ui/Input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/Select';
@@ -14,6 +14,7 @@ import type { Sku, Category, SkuStatus } from '@/types/api';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatCurrency } from '@/utils/format';
 import { SkuFormModal } from './SkuFormModal';
+import { PriceChangeModal } from './PriceChangeModal';
 import { Link } from 'react-router';
 
 export const SkusPage = () => {
@@ -27,6 +28,7 @@ export const SkusPage = () => {
   const pageSize = 20;
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingSku, setEditingSku] = useState<Sku | null>(null);
+  const [pricingSku, setPricingSku] = useState<Sku | null>(null);
 
   const { data: categories } = useCategories();
   const {
@@ -219,7 +221,11 @@ export const SkusPage = () => {
                         </Badge>
                       </TableCell>
                       {isOwner && (
-                        <TableCell className="text-right">
+                        <TableCell className="text-right space-x-1">
+                          <Button variant="ghost" size="sm" onClick={() => setPricingSku(sku)}>
+                            <TagIcon className="h-4 w-4 mr-1 text-primary-600" />
+                            Đổi giá
+                          </Button>
                           <Button variant="ghost" size="sm" onClick={() => handleEditClick(sku)}>
                             <Edit2Icon className="h-4 w-4 mr-1" />
                             Sửa
@@ -267,6 +273,11 @@ export const SkusPage = () => {
         isOpen={isFormModalOpen}
         onClose={handleModalClose}
         sku={editingSku}
+      />
+
+      <PriceChangeModal
+        sku={pricingSku}
+        onClose={() => setPricingSku(null)}
       />
     </div>
   );

@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
-import { SearchIcon, ChevronDownIcon, ChevronUpIcon, AlertTriangleIcon, CheckCircleIcon, ClockIcon, RotateCcwIcon, FilterIcon } from 'lucide-react';
+import { SearchIcon, ChevronDownIcon, ChevronUpIcon, AlertTriangleIcon, CheckCircleIcon, ClockIcon, RotateCcwIcon, FilterIcon, HistoryIcon } from 'lucide-react';
+import { StockMovementsModal } from '@/components/inventory/StockMovementsModal';
+import { useAuthStore } from '@/stores/authStore';
 import {
   Card,
   CardContent,
@@ -17,9 +19,11 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 
 type ExpiryFilter = 'all' | 'near_expiry' | 'expired';
 
-// Client-side expiry computation helper - always compute locally for accuracy
-// ≤30 days = near expiry (matching backend category.near_expiry_days default of 30)
-const getBatchExpiryInfo = (batch: InventoryBatch): { isExpired: boolean; isNearExpiry: boolean; diffDays: number } => {
+// Client-side expiry computation helper - matching Backend BR-07 (expiry_date <= today => expired)
+const getBatchExpiryInfo = (
+  batch: InventoryBatch,
+  nearExpiryDays = 7
+): { isExpired: boolean; isNearExpiry: boolean; diffDays: number } => {
   if (!batch.expiryDate) {
     return { isExpired: false, isNearExpiry: false, diffDays: 9999 };
   }
@@ -30,8 +34,8 @@ const getBatchExpiryInfo = (batch: InventoryBatch): { isExpired: boolean; isNear
   const expiry = new Date(batch.expiryDate + 'T00:00:00').getTime();
   const diffDays = Math.ceil((expiry - todayStart) / (1000 * 60 * 60 * 24));
 
-  const isExpired = diffDays < 0;
-  const isNearExpiry = !isExpired && diffDays <= 30;
+  const isExpired = diffDays <= 0;
+  const isNearExpiry = !isExpired && diffDays <= Math.max(1, nearExpiryDays);
 
   return { isExpired, isNearExpiry, diffDays };
 };
@@ -88,7 +92,7 @@ const getBatchRowClass = (batch: InventoryBatch): string => {
 const getFilterLabel = (filter: ExpiryFilter): string => {
   switch (filter) {
     case 'near_expiry':
-      return 'Sắp hết hạn (≤ 30 ngày)';
+      return 'Sắp hết hạn (≤ 7 ngày)';
     case 'expired':
       return 'Đã hết hạn';
     default:
@@ -102,6 +106,9 @@ export const InventoryPage = () => {
   const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>('all');
   const pageSize = 50;
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
+  const [historySkuId, setHistorySkuId] = useState<number | null>(null);
+  const user = useAuthStore((s) => s.user);
+  const canViewMovements = !!user?.roles.some((r) => r === 'OWNER' || r === 'WAREHOUSE');
 
   const { data: inventoryData, isLoading, isError, refetch } = useInventory(searchTerm, page, pageSize);
 
@@ -189,7 +196,7 @@ export const InventoryPage = () => {
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleFilterChange('near_expiry')} className={expiryFilter === 'near_expiry' ? 'bg-primary-50 text-primary-700' : ''}>
                     <ClockIcon className="h-4 w-4 mr-2 text-amber-600" />
-                    Sắp hết hạn (≤ 30 ngày)
+                    Sắp hết hạn (≤ 7 ngày)
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleFilterChange('expired')} className={expiryFilter === 'expired' ? 'bg-primary-50 text-primary-700' : ''}>
                     <AlertTriangleIcon className="h-4 w-4 mr-2 text-danger-600" />
@@ -326,23 +333,39 @@ export const InventoryPage = () => {
                             </div>
                           </TableCell>
                           <TableCell className="text-center">
-                            {item.batches.length > 0 && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleExpand(item.skuId);
-                                }}
-                              >
-                                {expanded ? (
-                                  <ChevronUpIcon className="h-4 w-4" />
-                                ) : (
-                                  <ChevronDownIcon className="h-4 w-4" />
-                                )}
-                              </Button>
-                            )}
+                            <div className="flex items-center justify-end gap-1">
+                              {canViewMovements && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  title="Lịch sử biến động tồn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setHistorySkuId(item.skuId);
+                                  }}
+                                >
+                                  <HistoryIcon className="h-4 w-4 text-primary-600" />
+                                </Button>
+                              )}
+                              {item.batches.length > 0 && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleExpand(item.skuId);
+                                  }}
+                                >
+                                  {expanded ? (
+                                    <ChevronUpIcon className="h-4 w-4" />
+                                  ) : (
+                                    <ChevronDownIcon className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
                           </TableCell>
                         </TableRow>
 
@@ -427,6 +450,8 @@ export const InventoryPage = () => {
           </div>
         </CardContent>
       </Card>
+
+      <StockMovementsModal skuId={historySkuId} onClose={() => setHistorySkuId(null)} />
     </div>
   );
 };

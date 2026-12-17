@@ -1,0 +1,90 @@
+name: CI - Hệ thống Quản lý Cửa hàng Tạp hóa (XAMPP)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.0
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+          extensions: pdo_mysql, mbstring, json
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 1. Kiểm tra cú pháp PHP (php -l)
+        run: |
+          find backend database sample-data -name "*.php" -print0 | xargs -0 -n1 php -l
+
+      - name: 2. Chạy migration từ CSDL trống (--fresh)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: taphoa_pos
+          DB_USER: root
+          DB_PASS: ''
+        run: |
+          php database/migrate.php --fresh
+          php database/seed_demo.php
+
+      - name: 3. Chạy bộ kiểm thử Backend (35 test AC + PoC-1 + AC15.1)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASS: ''
+        run: |
+          php backend/tests/run_tests.php
+
+      - name: 4. Kiểm thử và build Frontend (Vitest + TypeScript + Vite)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: 5. Đóng gói bản chạy thử (taphoa-xampp.zip)
+        run: |
+          mkdir -p dist-pkg/taphoa/docs dist-pkg/taphoa/backend/storage/imports
+          cp -r frontend/dist/* dist-pkg/taphoa/
+          cp -r backend database sample-data dist-pkg/taphoa/
+          cp -r docs/* dist-pkg/taphoa/docs/
+          cp .env.example dist-pkg/taphoa/.env.example
+          cp .env.example dist-pkg/taphoa/.env
+          cp README.md dist-pkg/README.md
+          cp README.md dist-pkg/taphoa/README.md
+          (cd dist-pkg && zip -rq ../taphoa-xampp.zip .)
+
+      - name: Upload gói taphoa-xampp.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: taphoa-xampp
+          path: taphoa-xampp.zip
