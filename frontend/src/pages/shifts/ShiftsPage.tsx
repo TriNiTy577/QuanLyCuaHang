@@ -18,6 +18,7 @@ export const ShiftsPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const { user } = useAuthStore();
   const isOwner = user?.roles.includes('OWNER');
+  const isCashier = user?.roles.includes('CASHIER');
 
   const { data: shifts = [], isLoading } = useListShifts(statusFilter || undefined);
 
@@ -46,10 +47,12 @@ export const ShiftsPage = () => {
               </Button>
             </Link>
           )}
-          <Button onClick={() => setOpenDialog(true)}>
-            <PlayCircleIcon className="h-4 w-4 mr-2" />
-            Mở ca mới
-          </Button>
+          {isCashier && (
+            <Button onClick={() => setOpenDialog(true)}>
+              <PlayCircleIcon className="h-4 w-4 mr-2" />
+              Mở ca mới
+            </Button>
+          )}
         </div>
       </div>
 
@@ -118,7 +121,7 @@ export const ShiftsPage = () => {
                     <TableCell>{formatDateTime(shift.openedAt)}</TableCell>
                     <TableCell>{shift.closedAt ? formatDateTime(shift.closedAt) : '—'}</TableCell>
                     <TableCell className="text-right">{formatCurrency(shift.openingCash)}</TableCell>
-                    <TableCell className="text-right font-medium text-success-650">{formatCurrency(shift.cashSales)}</TableCell>
+                    <TableCell className="text-right font-medium text-success-600">{formatCurrency(shift.cashSales)}</TableCell>
                     <TableCell className="text-right font-medium">
                       {shift.countedCash !== undefined && shift.countedCash !== null
                         ? formatCurrency(shift.countedCash)

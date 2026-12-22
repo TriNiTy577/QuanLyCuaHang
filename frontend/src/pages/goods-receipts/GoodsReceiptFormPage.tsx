@@ -136,14 +136,14 @@ export const GoodsReceiptFormPage = () => {
   const receiptId = id ? Number(id) : null;
   const { toast } = useToast();
 
-  const createMutation = useCreateGoodsReceipt();
-  const updateMutation = useUpdateGoodsReceipt();
-  const { data: receipt } = useGoodsReceipt(receiptId ?? 0, { enabled: isEdit });
-  const { data: skusData } = useSkus({ status: 'ACTIVE', size: 1000 });
-
   const [searchTerm, setSearchTerm] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
+
+  const createMutation = useCreateGoodsReceipt();
+  const updateMutation = useUpdateGoodsReceipt();
+  const { data: receipt } = useGoodsReceipt(receiptId ?? 0, { enabled: isEdit });
+  const { data: skusData } = useSkus({ status: 'ACTIVE', q: searchTerm.trim() || undefined, size: 50 });
 
   const {
     register,

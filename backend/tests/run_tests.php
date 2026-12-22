@@ -26,6 +26,7 @@ use App\Audit\AuditService;
 use App\Auth\AuthService;
 use App\Catalog\CategoryService;
 use App\Catalog\CsvImportService;
+use App\Catalog\PriceChangeService;
 use App\Catalog\SkuService;
 use App\Common\ApiException;
 use App\Common\Database;
@@ -33,6 +34,10 @@ use App\Common\Env;
 use App\Common\Jwt;
 use App\Common\Request;
 use App\Inventory\InventoryService;
+use App\Inventory\StockAdjustmentService;
+use App\Payment\PaymentService;
+use App\Payment\SimulatedGatewayAdapter;
+use App\Report\AlertAndReportService;
 use App\Sales\SalesService;
 use App\Shift\ShiftService;
 use App\User\UserService;
@@ -57,10 +62,15 @@ $auth      = new AuthService($pdo, $audit);
 $users     = new UserService($pdo, $audit);
 $categories = new CategoryService($pdo);
 $skus      = new SkuService($pdo);
+$prices    = new PriceChangeService($pdo, $audit);
 $csvImport = new CsvImportService($pdo);
 $inventory = new InventoryService($pdo);
+$adjusts   = new StockAdjustmentService($pdo, $audit);
 $shifts    = new ShiftService($pdo, $audit);
-$sales     = new SalesService($pdo, $inventory);
+$sales     = new SalesService($pdo, $inventory, $audit);
+$gateway   = new SimulatedGatewayAdapter();
+$payments  = new PaymentService($pdo, $inventory, $sales, $audit, $gateway);
+$reports   = new AlertAndReportService($pdo, $inventory);
 
 $passed = 0;
 $failed = 0;
@@ -725,6 +735,258 @@ runTest('AC9_5_closeShiftOverThresholdRequiresOwnerApprovalAndLogsAudit', functi
 
     $logCnt = (int)$pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'SHIFT_APPROVE' AND entity_id = {$s2['shift_id']}")->fetchColumn();
     assertEquals(1, $logCnt, 'SHIFT_APPROVE logged in audit_log');
+});
+
+echo "\n=== 5. SPRINT 3: US-10, US-11, US-12 (QR ĐỘNG, WEBHOOK PoC-2, NGOẠI LỆ) ===\n";
+
+$s3Shift = $shifts->openShift($cashierId, 1000000);
+
+runTest('US10_createQrReservesLastUnit_blocksCash_cancelReleasesStock', function () use ($skus, $inventory, $sales, $payments, $warehouseId, $cashierId) {
+    $sku = $skus->create([
+        'sku_name' => 'SKU QR Reserve 1',
+        'barcode' => '8939999000103',
+        'unit' => 'chai',
+        'price' => 20000,
+        'category_id' => 2,
+        'has_expiry' => false,
+    ]);
+    $r = $inventory->createReceipt($warehouseId, [
+        'delivery_note_no' => 'PG-QR-RES1',
+        'lines' => [['sku_id' => $sku['sku_id'], 'quantity' => 1]],
+    ]);
+    $inventory->confirmReceipt($warehouseId, $r['receipt_id']);
+
+    $oA = $sales->createOrder($cashierId);
+    $sales->addItem($oA['order_id'], ['sku_id' => $sku['sku_id'], 'quantity' => 1]);
+    $qr = $payments->createQrPayment($cashierId, $oA['order_id']);
+    assertEquals('AWAITING_QR', $qr['order_status']);
+    assertEquals(0, $inventory->getAvailableQty($sku['sku_id']), 'Available must be 0 while QR holds last unit');
+
+    // Đơn B cố thêm/mua khi QR đang giữ -> OUT_OF_STOCK
+    $oB = $sales->createOrder($cashierId);
+    expectApiError(fn() => $sales->addItem($oB['order_id'], ['sku_id' => $sku['sku_id'], 'quantity' => 1]), 409, 'OUT_OF_STOCK');
+
+    // Hủy QR -> nhả tồn về 1, đơn A quay về DRAFT
+    $afterCancel = $payments->cancelQrPayment($cashierId, $qr['payment_id']);
+    assertEquals('DRAFT', $afterCancel['status']);
+    assertEquals(1, $inventory->getAvailableQty($sku['sku_id']), 'Stock released back to 1');
+    $sales->cancelOrder($oA['order_id']);
+    $sales->cancelOrder($oB['order_id']);
+});
+
+runTest('US11_PoC2_invalidSignature401_validWebhookFefo_andDuplicateIdempotent', function () use ($skus, $inventory, $sales, $payments, $gateway, $pdo, $warehouseId, $cashierId) {
+    $sku = $skus->create([
+        'sku_name' => 'SKU Webhook FEFO',
+        'barcode' => '8939999000110',
+        'unit' => 'hộp',
+        'price' => 35000,
+        'category_id' => 3,
+        'has_expiry' => true,
+    ]);
+    $expA = (new DateTimeImmutable('today'))->modify('+8 days')->format('Y-m-d');
+    $expB = (new DateTimeImmutable('today'))->modify('+35 days')->format('Y-m-d');
+    $r1 = $inventory->createReceipt($warehouseId, [
+        'delivery_note_no' => 'PG-WH-1',
+        'lines' => [
+            ['sku_id' => $sku['sku_id'], 'quantity' => 2, 'expiry_date' => $expA],
+            ['sku_id' => $sku['sku_id'], 'quantity' => 5, 'expiry_date' => $expB],
+        ],
+    ]);
+    $inventory->confirmReceipt($warehouseId, $r1['receipt_id']);
+
+    $o = $sales->createOrder($cashierId);
+    $sales->addItem($o['order_id'], ['sku_id' => $sku['sku_id'], 'quantity' => 1]);
+    $qr = $payments->createQrPayment($cashierId, $o['order_id']);
+
+    $payload = json_encode(['bank_txn_id' => 'FT_POC2_VALID_001', 'order_ref' => $qr['ref_code'], 'amount' => 35000]);
+
+    // 1. Sai chữ ký -> 401 INVALID_SIGNATURE + ghi AUDIT_LOG, KHÔNG lưu WEBHOOK_EVENT
+    expectApiError(fn() => $payments->handleWebhook($payload, 'wrong_hmac'), 401, 'INVALID_SIGNATURE');
+    $weCnt = (int)$pdo->query("SELECT COUNT(*) FROM webhook_event WHERE bank_txn_id = 'FT_POC2_VALID_001'")->fetchColumn();
+    assertEquals(0, $weCnt, 'Forged webhook must not be saved to webhook_event');
+
+    // 2. Chữ ký đúng -> đóng đơn PAID, trừ đợt A trước, độ trễ <= 3s
+    $sig = $gateway->signPayload($payload);
+    $t0 = microtime(true);
+    $res1 = $payments->handleWebhook($payload, $sig);
+    $elapsedMs = round((microtime(true) - $t0) * 1000, 2);
+    assertEquals('MATCHED', $res1['status']);
+    assertTrue($elapsedMs <= 3000, "Webhook processing {$elapsedMs}ms <= 3000ms");
+
+    $orderAfter = $sales->getOrder($o['order_id']);
+    assertEquals('PAID', $orderAfter['status']);
+    assertEquals(6, $inventory->getAvailableQty($sku['sku_id']));
+
+    // 3. Gửi lặp cùng bank_txn_id -> DUPLICATE_IGNORED, tồn KHÔNG bị trừ lần 2
+    $res2 = $payments->handleWebhook($payload, $sig);
+    assertEquals('DUPLICATE_IGNORED', $res2['status']);
+    assertEquals(6, $inventory->getAvailableQty($sku['sku_id']), 'Duplicate webhook must not deduct twice');
+});
+
+runTest('US12_PoC2_amountMismatchPendingReview_andOwnerCancelReleasesStock', function () use ($skus, $inventory, $sales, $payments, $gateway, $warehouseId, $cashierId, $ownerId) {
+    $sku = $skus->create([
+        'sku_name' => 'SKU Mismatch Test',
+        'barcode' => '8939999000127',
+        'unit' => 'cái',
+        'price' => 50000,
+        'category_id' => 7,
+        'has_expiry' => false,
+    ]);
+    $r = $inventory->createReceipt($warehouseId, [
+        'delivery_note_no' => 'PG-MM-1',
+        'lines' => [['sku_id' => $sku['sku_id'], 'quantity' => 2]],
+    ]);
+    $inventory->confirmReceipt($warehouseId, $r['receipt_id']);
+
+    $o = $sales->createOrder($cashierId);
+    $sales->addItem($o['order_id'], ['sku_id' => $sku['sku_id'], 'quantity' => 2]); // 100.000đ
+    $qr = $payments->createQrPayment($cashierId, $o['order_id']);
+
+    // Khách chuyển thiếu 90.000đ
+    $payload = json_encode(['bank_txn_id' => 'FT_POC2_MISMATCH_001', 'order_ref' => $qr['ref_code'], 'amount' => 90000]);
+    $res = $payments->handleWebhook($payload, $gateway->signPayload($payload));
+    assertEquals('AMOUNT_MISMATCH', $res['status']);
+
+    $oAfter = $sales->getOrder($o['order_id']);
+    assertEquals('PENDING_REVIEW', $oAfter['status']);
+    assertEquals(0, $inventory->getAvailableQty($sku['sku_id']), 'PENDING_REVIEW must keep holding stock');
+
+    // Thu ngân không được hủy đơn PENDING_REVIEW (403)
+    expectApiError(fn() => $sales->cancelOrder($o['order_id'], $cashierId, false), 403, 'FORBIDDEN');
+
+    // Chủ cửa hàng hủy đơn -> nhả tồn về 2
+    $cancelled = $sales->cancelOrder($o['order_id'], $ownerId, true, 'Khách chuyển thiếu, hoàn tiền ngoài');
+    assertEquals('CANCELLED', $cancelled['status']);
+    assertEquals(2, $inventory->getAvailableQty($sku['sku_id']), 'Cancelling PENDING_REVIEW releases stock');
+});
+
+runTest('US12_PoC2_lateWebhookAfterExpiry_recordedAsLate_andOwnerResolves', function () use ($inventory, $sales, $payments, $gateway, $pdo, $cashierId, $ownerId, $skuNoExpId) {
+    $o = $sales->createOrder($cashierId);
+    $sales->addItem($o['order_id'], ['sku_id' => $skuNoExpId, 'quantity' => 1]);
+    $qr = $payments->createQrPayment($cashierId, $o['order_id']);
+
+    // Đẩy expires_at về quá khứ để mô phỏng quá 5 phút
+    $pdo->prepare("UPDATE qr_payment SET expires_at = DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 2 MINUTE) WHERE payment_id = ?")
+        ->execute([$qr['payment_id']]);
+
+    $stockBefore = $inventory->getAvailableQty($skuNoExpId);
+    $payload = json_encode(['bank_txn_id' => 'FT_POC2_LATE_001', 'order_ref' => $qr['ref_code'], 'amount' => $qr['amount']]);
+    $res = $payments->handleWebhook($payload, $gateway->signPayload($payload));
+    assertEquals('LATE', $res['status']);
+    assertEquals($stockBefore, $inventory->getAvailableQty($skuNoExpId), 'Late webhook must NOT deduct stock');
+
+    $resolved = $payments->resolveWebhookEvent($ownerId, $res['event_id'], 'Đã hoàn tiền cho khách');
+    assertTrue($resolved['resolved'], 'Owner resolved late webhook event');
+});
+
+echo "\n=== 6. SPRINT 4 & 5: US-13, US-04, US-05, US-16, US-17, US-18, US-19, US-20, US-21, US-22 ===\n";
+
+runTest('US13_manualConfirmQrDeductsStockAndLogsAudit', function () use ($inventory, $sales, $payments, $pdo, $cashierId, $ownerId, $skuNoExpId) {
+    $before = $inventory->getAvailableQty($skuNoExpId);
+    $o = $sales->createOrder($cashierId);
+    $sales->addItem($o['order_id'], ['sku_id' => $skuNoExpId, 'quantity' => 2]);
+    $qr = $payments->createQrPayment($cashierId, $o['order_id']);
+
+    $paid = $payments->manualConfirm($ownerId, $qr['payment_id'], 'FT_MANUAL_001', 'Đã kiểm tra sao kê');
+    assertEquals('PAID', $paid['status']);
+    assertEquals($before - 2, $inventory->getAvailableQty($skuNoExpId));
+    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'QR_MANUAL_CONFIRM' AND entity_id = {$o['order_id']}")->fetchColumn();
+    assertEquals(1, $cnt, 'QR_MANUAL_CONFIRM logged');
+});
+
+runTest('US04_US05_and_G5_changePrice20Skus_oldOrderKeepsPrice_labelReprintAndConfirm', function () use ($skus, $prices, $sales, $pdo, $ownerId, $cashierId, $warehouseId, $skuNoExpId) {
+    // Tạo đơn nháp trước khi đổi giá (BR-06: đơn đã tạo phải giữ giá cũ)
+    $oldPrice = $skus->getById($skuNoExpId)['price'];
+    $o = $sales->createOrder($cashierId);
+    $sales->addItem($o['order_id'], ['sku_id' => $skuNoExpId, 'quantity' => 1]);
+
+    // Đổi giá 20 SKU mẫu (mục tiêu G5)
+    $sampleIds = $pdo->query("SELECT sku_id, price FROM sku WHERE status = 'ACTIVE' ORDER BY sku_id ASC LIMIT 20")->fetchAll();
+    assertEquals(20, count($sampleIds), 'At least 20 active SKUs');
+    $pcIds = [];
+    foreach ($sampleIds as $row) {
+        $pc = $prices->changePrice($ownerId, (int)$row['sku_id'], (int)$row['price'] + 1000, 'Kiểm thử G5');
+        $pcIds[] = $pc['price_change_id'];
+    }
+
+    // Đơn đã tạo giữ nguyên giá cũ
+    $orderCheck = $sales->getOrder($o['order_id']);
+    assertEquals($oldPrice, $orderCheck['items'][0]['unit_price'], 'Existing order keeps old unit_price');
+    $sales->cancelOrder($o['order_id']);
+
+    // 100% xuất hiện trong danh sách tem cần in lại
+    $labels = $prices->listLabelReprints('PENDING');
+    assertTrue($labels['pending_count'] >= 20, 'All 20 price changes in PENDING label reprints');
+
+    // Xuất in -> EXPORTED; Kho xác nhận thay tem (US-05) -> CONFIRMED và rời danh sách UNCONFIRMED
+    $exported = $prices->exportLabels($ownerId, [$pcIds[0]]);
+    assertEquals('EXPORTED', $exported['items'][0]['label_status']);
+    $confirmed = $prices->confirmLabelReplaced($warehouseId, $pcIds[0]);
+    assertEquals('CONFIRMED', $confirmed['label_status']);
+});
+
+runTest('US16_US17_US20_stockAdjustmentApproveReject_movementsAndLossReport', function () use ($inventory, $adjusts, $reports, $pdo, $warehouseId, $ownerId, $skuNoExpId) {
+    $batchId = (int)$pdo->query("SELECT batch_id FROM batch WHERE sku_id = {$skuNoExpId} LIMIT 1")->fetchColumn();
+    $before = $inventory->getAvailableQty($skuNoExpId);
+
+    // 1. Đề xuất điều chỉnh giảm 3 do hàng hỏng -> PENDING không đổi tồn
+    $p1 = $adjusts->propose($warehouseId, [
+        'batch_id' => $batchId,
+        'qty_diff' => -3,
+        'reason_type' => 'DAMAGED',
+        'reason_note' => 'Rau dập nát không bán được',
+    ]);
+    assertEquals($before, $inventory->getAvailableQty($skuNoExpId), 'PENDING adjustment must not change stock');
+
+    // 2. Chủ duyệt -> tồn giảm 3, ghi STOCK_MOVEMENT + AUDIT_LOG
+    $approved = $adjusts->approve($ownerId, $p1['adjustment_id'], 'Đồng ý hủy');
+    assertEquals('APPROVED', $approved['status']);
+    assertEquals($before - 3, $inventory->getAvailableQty($skuNoExpId));
+
+    // 3. Đề xuất thứ 2 bị từ chối -> tồn giữ nguyên
+    $p2 = $adjusts->propose($warehouseId, [
+        'batch_id' => $batchId,
+        'qty_diff' => -2,
+        'reason_type' => 'STOCKTAKE',
+        'reason_note' => 'Nhầm kiểm đếm',
+    ]);
+    $rejected = $adjusts->reject($ownerId, $p2['adjustment_id'], 'Đếm lại thấy đủ');
+    assertEquals('REJECTED', $rejected['status']);
+    assertEquals($before - 3, $inventory->getAvailableQty($skuNoExpId));
+
+    // US-17: Tổng biến động tồn = tồn hiện tại
+    $mov = $inventory->getStockMovements($skuNoExpId);
+    assertEquals($mov['current_total_on_hand'], $mov['sum_of_movements'], 'Current stock equals sum of movements');
+
+    // US-20: Báo cáo hao hụt ghi nhận đúng 3 sản phẩm hỏng
+    $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+    $loss = $reports->getInventoryAndLossReport($today, $today);
+    assertTrue($loss['summary']['loss_damaged'] >= 3, 'Loss report records DAMAGED qty >= 3');
+});
+
+runTest('US18_US19_US21_US22_alerts_revenueReport_auditLogs_andCsvBom', function () use ($reports, $pdo) {
+    $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+
+    // US-18: Cảnh báo tồn thấp & cận hạn
+    $alerts = $reports->getAlerts();
+    assertTrue($alerts['total_alerts'] >= 1, 'Alerts generated for low stock / near expiry');
+
+    // US-19: Báo cáo doanh thu khớp 100% tổng đơn PAID trong kỳ
+    $rev = $reports->getRevenueReport($today, $today, 'day');
+    $paidSum = (int)$pdo->query("SELECT COALESCE(SUM(total_amount), 0) FROM sales_order WHERE status = 'PAID' AND DATE(paid_at) = '{$today}'")->fetchColumn();
+    assertEquals($paidSum, $rev['summary']['grand_total'], 'Revenue report equals sum of PAID orders (0đ error)');
+    assertEquals($rev['summary']['cash_total'] + $rev['summary']['qr_total'], $rev['summary']['grand_total']);
+
+    $qrRep = $reports->getQrReconciliationReport($today, $today);
+    assertTrue($qrRep['summary']['matched_auto_count'] >= 1 && $qrRep['summary']['manual_count'] >= 1, 'QR reconciliation counts auto & manual');
+
+    // US-21: Lọc nhật ký thao tác
+    $logs = $reports->listAuditLogs(null, 'PRICE_CHANGE', $today, $today, 1, 20);
+    assertTrue($logs['total'] >= 20, 'Audit logs contain PRICE_CHANGE entries');
+
+    // US-22: Xuất CSV có UTF-8 BOM
+    $csv = AlertAndReportService::formatCsvWithBom(['Kỳ', 'Doanh thu'], [[$today, $rev['summary']['grand_total']]]);
+    assertTrue(str_starts_with($csv, "\xEF\xBB\xBF"), 'CSV starts with UTF-8 BOM');
 });
 
 echo "\n==================================================\n";

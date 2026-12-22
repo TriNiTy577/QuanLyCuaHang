@@ -1,0 +1,14 @@
+node_modules/
+frontend/dist/
+.env
+*.zip
+*.rar
+*.backup.docx
+taphoa-xampp/
+taphoa-source-dev/
+backend/storage/imports/*
+!backend/storage/imports/.gitkeep
+frontend/cookies.txt
+frontend/vite.log
+.DS_Store
+Thumbs.db

@@ -18,18 +18,91 @@ final class InventoryService
     }
 
     /**
-     * Tồn đang tạm giữ cho đơn QR chờ (Sprint 1–2 luôn bằng 0, giữ sẵn điểm mở rộng cho Sprint 3).
+     * Tự động giải phóng các đơn QR đã hết hạn 5 phút (BR-03).
+     * An toàn khi gọi ngoài hoặc trong giao dịch (chỉ chạy UPDATE khi không ở trong giao dịch).
      */
-    public function getQrReservedQty(int $skuId): int
+    public function expireStaleQrPayments(): int
     {
-        return 0;
+        if ($this->pdo->inTransaction()) {
+            return 0;
+        }
+        $stmt = $this->pdo->query("
+            SELECT p.payment_id, p.order_id
+            FROM payment p
+            JOIN qr_payment qp ON qp.payment_id = p.payment_id
+            JOIN sales_order o ON o.order_id = p.order_id
+            WHERE p.method = 'QR'
+              AND p.status = 'PENDING'
+              AND o.status = 'AWAITING_QR'
+              AND qp.expires_at <= CURRENT_TIMESTAMP(3)
+        ");
+        $expired = $stmt->fetchAll();
+        if (empty($expired)) {
+            return 0;
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $updPay = $this->pdo->prepare("UPDATE payment SET status = 'EXPIRED' WHERE payment_id = ? AND status = 'PENDING'");
+            $updOrd = $this->pdo->prepare("UPDATE sales_order SET status = 'CANCELLED' WHERE order_id = ? AND status = 'AWAITING_QR'");
+            foreach ($expired as $row) {
+                $updPay->execute([(int)$row['payment_id']]);
+                $updOrd->execute([(int)$row['order_id']]);
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return 0;
+        }
+        return count($expired);
+    }
+
+    /**
+     * Tồn đang tạm giữ cho đơn QR chờ (AWAITING_QR chưa hết hạn hoặc PENDING_REVIEW, BR-01, BR-03).
+     */
+    public function getQrReservedQty(int $skuId, ?int $excludeOrderId = null, bool $autoExpire = true): int
+    {
+        if ($autoExpire) {
+            $this->expireStaleQrPayments();
+        }
+        $sql = "
+            SELECT COALESCE(SUM(oi.quantity), 0)
+            FROM order_item oi
+            JOIN sales_order o ON o.order_id = oi.order_id
+            WHERE oi.sku_id = ?
+              AND (
+                  o.status = 'PENDING_REVIEW'
+                  OR (
+                      o.status = 'AWAITING_QR'
+                      AND EXISTS (
+                          SELECT 1 FROM payment p
+                          JOIN qr_payment qp ON qp.payment_id = p.payment_id
+                          WHERE p.order_id = o.order_id
+                            AND p.method = 'QR'
+                            AND p.status = 'PENDING'
+                            AND qp.expires_at > CURRENT_TIMESTAMP(3)
+                      )
+                  )
+              )
+        ";
+        $params = [$skuId];
+        if ($excludeOrderId !== null) {
+            $sql .= " AND o.order_id <> ?";
+            $params[] = $excludeOrderId;
+        }
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
     }
 
     /**
      * Tồn khả dụng = tổng qty_on_hand các đợt còn hạn − tồn tạm giữ QR (BR-01).
      */
-    public function getAvailableQty(int $skuId): int
+    public function getAvailableQty(int $skuId, ?int $excludeOrderId = null): int
     {
+        $this->expireStaleQrPayments();
         $stmt = $this->pdo->prepare("
             SELECT COALESCE(SUM(qty_on_hand), 0)
             FROM batch
@@ -38,7 +111,7 @@ final class InventoryService
         ");
         $stmt->execute([$skuId]);
         $validStock = (int)$stmt->fetchColumn();
-        return max(0, $validStock - $this->getQrReservedQty($skuId));
+        return max(0, $validStock - $this->getQrReservedQty($skuId, $excludeOrderId, false));
     }
 
     /**
@@ -64,7 +137,7 @@ final class InventoryService
      *
      * @return array<int, array{batch_id: int, expiry_date: ?string, deducted: int}>
      */
-    public function deductStockFefo(int $skuId, int $qtyNeeded, int $orderItemId, ?int $actorId): array
+    public function deductStockFefo(int $skuId, int $qtyNeeded, int $orderItemId, ?int $actorId, ?int $excludeOrderId = null): array
     {
         // Khóa các đợt hàng của SKU theo thứ tự cố định batch_id ASC (tránh deadlock)
         $stmt = $this->pdo->prepare("
@@ -83,7 +156,7 @@ final class InventoryService
         foreach ($batches as $b) {
             $totalAvailable += (int)$b['qty_on_hand'];
         }
-        $totalAvailable = max(0, $totalAvailable - $this->getQrReservedQty($skuId));
+        $totalAvailable = max(0, $totalAvailable - $this->getQrReservedQty($skuId, $excludeOrderId, false));
 
         if ($totalAvailable < $qtyNeeded) {
             throw new ApiException(409, 'OUT_OF_STOCK', 'Không đủ hàng', [
@@ -435,7 +508,7 @@ final class InventoryService
         }
 
         $lStmt = $this->pdo->prepare("
-            SELECT l.*, s.sku_name, s.barcode, s.internal_code, s.unit, s.has_expiry, s.price AS unit_price
+            SELECT l.*, s.sku_name, s.barcode, s.internal_code, s.unit, s.has_expiry
             FROM goods_receipt_line l
             JOIN sku s ON s.sku_id = l.sku_id
             WHERE l.receipt_id = ?
@@ -453,7 +526,6 @@ final class InventoryService
             'batch_id'      => $l['batch_id'] !== null ? (int)$l['batch_id'] : null,
             'quantity'      => (int)$l['quantity'],
             'expiry_date'   => $l['expiry_date'],
-            'unit_price'    => (int)$l['unit_price'],
         ], $lStmt->fetchAll());
 
         return [
@@ -493,7 +565,7 @@ final class InventoryService
 
         $stmt = $this->pdo->prepare("
             SELECT s.sku_id, s.sku_name, s.barcode, s.internal_code, s.unit, s.price, s.has_expiry, s.status,
-                   c.category_name
+                   s.min_stock, c.category_name, c.min_stock_default, c.near_expiry_days
             FROM sku s
             JOIN category c ON c.category_id = s.category_id
             {$whereSql}
@@ -541,23 +613,119 @@ final class InventoryService
                     $available += $b['qty_on_hand'];
                 }
             }
+            $reserved = $this->getQrReservedQty($sid, null, false);
             $items[] = [
-                'sku_id'        => $sid,
-                'sku_name'      => $s['sku_name'],
-                'barcode'       => $s['barcode'],
-                'internal_code' => $s['internal_code'],
-                'unit'          => $s['unit'],
-                'price'         => (int)$s['price'],
-                'category_name' => $s['category_name'],
-                'has_expiry'    => (bool)$s['has_expiry'],
-                'status'        => $s['status'],
-                'available_qty' => max(0, $available - $this->getQrReservedQty($sid)),
-                'expired_qty'   => $expiredQty,
-                'batches'       => $batches,
+                'sku_id'           => $sid,
+                'sku_name'         => $s['sku_name'],
+                'barcode'          => $s['barcode'],
+                'internal_code'    => $s['internal_code'],
+                'unit'             => $s['unit'],
+                'price'            => (int)$s['price'],
+                'category_name'    => $s['category_name'],
+                'near_expiry_days' => (int)$s['near_expiry_days'],
+                'min_stock'        => $s['min_stock'] !== null ? (int)$s['min_stock'] : (int)$s['min_stock_default'],
+                'has_expiry'       => (bool)$s['has_expiry'],
+                'status'           => $s['status'],
+                'reserved_qty'     => $reserved,
+                'available_qty'    => max(0, $available - $reserved),
+                'expired_qty'      => $expiredQty,
+                'batches'          => $batches,
             ];
         }
 
         return ['items' => $items, 'total' => $total];
+    }
+
+    /**
+     * Lịch sử biến động tồn kho của 1 SKU (US-17, FR-17).
+     * Đảm bảo tồn hiện tại = tổng tất cả qty_change của SKU.
+     * @return array<string, mixed>
+     */
+    public function getStockMovements(int $skuId, ?int $batchId = null): array
+    {
+        $skuStmt = $this->pdo->prepare("SELECT sku_id, sku_name, barcode, internal_code, unit FROM sku WHERE sku_id = ?");
+        $skuStmt->execute([$skuId]);
+        $sku = $skuStmt->fetch();
+        if (!$sku) {
+            throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy sản phẩm');
+        }
+
+        $where = ["b.sku_id = ?"];
+        $params = [$skuId];
+        if ($batchId !== null && $batchId > 0) {
+            $where[] = "sm.batch_id = ?";
+            $params[] = $batchId;
+        }
+        $whereSql = implode(' AND ', $where);
+
+        $stmt = $this->pdo->prepare("
+            SELECT sm.movement_id, sm.batch_id, sm.movement_type, sm.qty_change,
+                   sm.receipt_line_id, sm.order_item_id, sm.adjustment_id, sm.created_at,
+                   b.expiry_date,
+                   u.full_name AS actor_name,
+                   gr.delivery_note_no,
+                   so.ref_code AS order_ref_code,
+                   sa.reason_type AS adjust_reason_type,
+                   sa.reason_note AS adjust_reason_note
+            FROM stock_movement sm
+            JOIN batch b ON b.batch_id = sm.batch_id
+            LEFT JOIN user_account u ON u.user_id = sm.created_by
+            LEFT JOIN goods_receipt_line grl ON grl.line_id = sm.receipt_line_id
+            LEFT JOIN goods_receipt gr ON gr.receipt_id = grl.receipt_id
+            LEFT JOIN order_item oi ON oi.order_item_id = sm.order_item_id
+            LEFT JOIN sales_order so ON so.order_id = oi.order_id
+            LEFT JOIN stock_adjustment sa ON sa.adjustment_id = sm.adjustment_id
+            WHERE {$whereSql}
+            ORDER BY sm.movement_id ASC
+        ");
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+
+        $running = 0;
+        $items = [];
+        foreach ($rows as $r) {
+            $chg = (int)$r['qty_change'];
+            $running += $chg;
+            $docRef = '—';
+            $note = null;
+            if ($r['movement_type'] === 'RECEIPT') {
+                $docRef = 'PN: ' . ($r['delivery_note_no'] ?? ('#' . $r['receipt_line_id']));
+            } elseif ($r['movement_type'] === 'SALE') {
+                $docRef = 'ĐH: ' . ($r['order_ref_code'] ?? ('#' . $r['order_item_id']));
+            } elseif ($r['movement_type'] === 'ADJUST') {
+                $docRef = 'ĐC: #' . $r['adjustment_id'];
+                $note = trim(($r['adjust_reason_type'] ?? '') . ($r['adjust_reason_note'] ? ': ' . $r['adjust_reason_note'] : ''));
+            }
+
+            $items[] = [
+                'movement_id'   => (int)$r['movement_id'],
+                'batch_id'      => (int)$r['batch_id'],
+                'expiry_date'   => $r['expiry_date'],
+                'movement_type' => $r['movement_type'],
+                'qty_change'    => $chg,
+                'balance_after' => $running,
+                'document_ref'  => $docRef,
+                'note'          => $note,
+                'actor_name'    => $r['actor_name'] ?? 'Hệ thống (Webhook)',
+                'created_at'    => Response::isoDateTime($r['created_at']),
+            ];
+        }
+
+        // Trả mới nhất lên đầu nhưng vẫn giữ đúng balance_after lũy kế
+        $itemsDesc = array_reverse($items);
+
+        $sumBatchStmt = $this->pdo->prepare("SELECT COALESCE(SUM(qty_on_hand), 0) FROM batch WHERE sku_id = ?");
+        $sumBatchStmt->execute([$skuId]);
+        $currentTotalOnHand = (int)$sumBatchStmt->fetchColumn();
+
+        return [
+            'sku'                   => $sku,
+            'current_total_on_hand' => $currentTotalOnHand,
+            'available_qty'         => $this->getAvailableQty($skuId),
+            'sum_of_movements'      => $running,
+            'items'                 => $itemsDesc,
+            'total'                 => count($itemsDesc),
+        ];
     }
 
     /**
