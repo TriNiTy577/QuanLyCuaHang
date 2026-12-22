@@ -1,37 +1,70 @@
 ﻿<#
 .SYNOPSIS
-  Triển khai Hệ thống Quản lý Cửa hàng Tạp hóa lên XAMPP (C:\xampp\htdocs\taphoa).
+  Triển khai Hệ thống Quản lý Cửa hàng Tạp hóa lên XAMPP (C:\xampp\htdocs\taphoa hoặc D:\xampp\htdocs\taphoa).
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File .\deploy-xampp.ps1
+  powershell -ExecutionPolicy Bypass -File .\deploy-xampp.ps1 -FreshDb
 #>
 
 param(
-    [string]$XamppRoot = "C:\xampp",
+    [string]$XamppRoot = "",
     [string]$AppFolder = "taphoa",
     [switch]$FreshDb
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+if (-not $XamppRoot) {
+    if (Test-Path "C:\xampp\php\php.exe") { $XamppRoot = "C:\xampp" }
+    elseif (Test-Path "D:\xampp\php\php.exe") { $XamppRoot = "D:\xampp" }
+    else { $XamppRoot = "C:\xampp" }
+}
+
 $TargetDir = Join-Path $XamppRoot "htdocs\$AppFolder"
 $PhpExe = Join-Path $XamppRoot "php\php.exe"
 
-Write-Host "=== Triển khai Tạp Hóa POS lên XAMPP ===" -ForegroundColor Cyan
+if (-not (Test-Path $PhpExe)) {
+    throw "Không tìm thấy php.exe tại '$PhpExe'. Hãy cài XAMPP hoặc truyền -XamppRoot 'D:\xampp'."
+}
 
-# 1. Build frontend nếu chưa build
-$DistDir = Join-Path $ProjectRoot "frontend\dist"
+Write-Host "=== Triển khai Tạp Hóa POS lên XAMPP ($TargetDir) ===" -ForegroundColor Cyan
+
+# 1. Cài dependencies & build Frontend nếu chưa có dist
+$FrontendDir = Join-Path $ProjectRoot "frontend"
+$DistDir = Join-Path $FrontendDir "dist"
+
 if (-not (Test-Path (Join-Path $DistDir "index.html"))) {
-    Write-Host "[1/4] Đang build Frontend (Vite)..." -ForegroundColor Yellow
-    Push-Location (Join-Path $ProjectRoot "frontend")
-    & npm.cmd run build
-    Pop-Location
+    $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (-not $npmCmd) {
+        throw "Chưa có Node.js / npm. Hãy cài Node.js 18+ rồi chạy lại (khi clone từ Git cần Node.js để build Frontend)."
+    }
+
+    Push-Location $FrontendDir
+    try {
+        if (-not (Test-Path (Join-Path $FrontendDir "node_modules\.bin\vite.cmd"))) {
+            Write-Host "[1/4] Đang cài đặt thư viện Node.js (npm install)..." -ForegroundColor Yellow
+            & npm.cmd install
+            if ($LASTEXITCODE -ne 0) { throw "npm install thất bại (mã $LASTEXITCODE)." }
+        }
+        Write-Host "[1/4] Đang build Frontend (Vite)..." -ForegroundColor Yellow
+        & npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { throw "npm run build thất bại (mã $LASTEXITCODE)." }
+    } finally {
+        Pop-Location
+    }
 } else {
     Write-Host "[1/4] Frontend dist đã sẵn sàng." -ForegroundColor Green
 }
 
-# 2. Sao chép mã nguồn sang C:\xampp\htdocs\taphoa
+# 2. Sao chép mã nguồn sang htdocs\taphoa
 Write-Host "[2/4] Đang đồng bộ tệp sang $TargetDir ..." -ForegroundColor Yellow
 New-Item -ItemType Directory -Force -Path $TargetDir | Out-Null
+
+# Xóa assets cũ để tránh dư file JS/CSS từ lần build trước
+$TargetAssets = Join-Path $TargetDir "assets"
+if (Test-Path $TargetAssets) {
+    Remove-Item -Path $TargetAssets -Recurse -Force
+}
 
 # Copy frontend dist vào root của /taphoa
 Copy-Item -Path "$DistDir\*" -Destination $TargetDir -Recurse -Force
@@ -44,10 +77,16 @@ foreach ($dir in @("backend", "database", "sample-data", "payment-simulator")) {
     Copy-Item -Path "$src\*" -Destination $dst -Recurse -Force
 }
 
-# Tạo .env nếu chưa có
-$TargetEnv = Join-Path $TargetDir ".env"
-if (-not (Test-Path $TargetEnv)) {
-    Copy-Item -Path (Join-Path $ProjectRoot ".env.example") -Destination $TargetEnv
+# Tạo hoặc bổ sung .env cho cả ProjectRoot (để chạy test) và TargetDir (để Apache chạy)
+foreach ($envPath in @((Join-Path $ProjectRoot ".env"), (Join-Path $TargetDir ".env"))) {
+    if (-not (Test-Path $envPath)) {
+        Copy-Item -Path (Join-Path $ProjectRoot ".env.example") -Destination $envPath
+    } else {
+        $envText = Get-Content -Path $envPath -Raw -Encoding UTF8
+        if ($envText -notmatch "WEBHOOK_SECRET=") {
+            Add-Content -Path $envPath -Value "`nWEBHOOK_SECRET=taphoa_webhook_secret_demo_2026`nQR_EXPIRE_MINUTES=5`nQR_BANK_BIN=970436`nQR_BANK_ACCOUNT=0123456789`nQR_ACCOUNT_NAME=CUA HANG TAP HOA" -Encoding UTF8
+        }
+    }
 }
 
 # Tạo thư mục lưu tạm CSV preview
@@ -79,9 +118,17 @@ Write-Host "[4/4] Đang chạy migration & seed demo vào MariaDB..." -Foregroun
 $migrateArgs = @((Join-Path $TargetDir "database\migrate.php"))
 if ($FreshDb) { $migrateArgs += "--fresh" }
 & $PhpExe @migrateArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "Migration thất bại. Hãy chắc chắn đã bấm Start cho MySQL và Apache trong XAMPP Control Panel."
+}
+
 & $PhpExe (Join-Path $TargetDir "database\seed_demo.php")
+if ($LASTEXITCODE -ne 0) {
+    throw "Nạp dữ liệu demo thất bại."
+}
 
 Write-Host ""
 Write-Host "=== HOÀN TẤT TRIỂN KHAI ===" -ForegroundColor Green
 Write-Host "Hãy đảm bảo Apache và MySQL đang bật trong XAMPP Control Panel."
 Write-Host "Truy cập hệ thống tại: http://localhost/$AppFolder" -ForegroundColor Cyan
+Write-Host "Cổng giả lập QR Webhook: http://localhost/$AppFolder/payment-simulator/" -ForegroundColor Cyan

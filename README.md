@@ -1,26 +1,31 @@
 # Hệ thống Quản lý Cửa hàng Tạp hóa (TapHoa POS) — Hoàn chỉnh Sprint 1–5 (XAMPP)
 
 Ứng dụng web quản lý cửa hàng tạp hóa quy mô nhỏ (300–500 SKU, 1 quầy thu ngân, 3–4 nhân sự), đáp ứng đầy đủ **22/22 User Stories** (Sprint 1 đến Sprint 5), bao gồm:
-- **POS & Thanh toán:** Quét mã vạch (USB/Camera), thanh toán tiền mặt tính tiền thối, thanh toán **QR động VietQR** giữ tồn 5 phút, **Webhook HMAC-SHA256** (PoC-2 + cổng giả lập `payment-simulator/`), xử lý ngoại lệ QR & xác nhận thủ công.
+- **POS & Thanh toán:** Quét mã vạch (USB / Camera HD / Tải ảnh hoặc `Ctrl+V`), thanh toán tiền mặt tính tiền thối, thanh toán **QR động VietQR** giữ tồn 5 phút, **Webhook HMAC-SHA256** (PoC-2 + cổng giả lập `payment-simulator/`), xử lý ngoại lệ QR & xác nhận thủ công.
 - **Kho & FEFO:** Nhập kho theo đợt/HSD, trừ tồn **FEFO** nguyên tử chống bán âm đồng thời (**PoC-1**), đề xuất & duyệt điều chỉnh tồn, thẻ kho lịch sử nhập/xuất, cảnh báo tồn thấp & sắp hết hạn.
 - **Danh mục & Giá:** Quản lý SKU, nhập CSV 300 dòng (xem trước & tách dòng lỗi), đổi giá giữ nguyên giá đơn cũ, quy trình in tem giá & Kho xác nhận đã thay tem.
 - **Quản trị & Báo cáo:** Phân quyền RBAC nhiều vai trò tức thì, quản lý ca thu ngân & duyệt chênh lệch, Dashboard thời gian thực, 3 báo cáo (Doanh thu, Đối soát QR, Tồn kho & Hao hụt) xuất **CSV UTF-8 BOM** chuẩn Excel, và **Nhật ký kiểm toán (`AUDIT_LOG`)** chỉ ghi thêm (append-only).
 
 ## 1. Yêu cầu môi trường
 
-- **XAMPP** (cài tại `C:\xampp` với Apache, PHP 8.0+ và MariaDB 10.4+).
-- **Node.js 18+** (chỉ cần khi chỉnh sửa và build lại mã nguồn Frontend).
+- **XAMPP** (cài tại `C:\xampp` hoặc `D:\xampp` với Apache, PHP 8.0+ và MariaDB 10.4+).
+- **Node.js 18+** *(bắt buộc khi clone mã nguồn từ GitHub vì repo không đẩy sẵn `node_modules` và `frontend/dist`)*.
 
-## 2. Chạy hệ thống trong 3 bước
+## 2. Chạy hệ thống từ GitHub trong 3 bước
 
 1. Mở **XAMPP Control Panel** và bấm **Start** cho **Apache** và **MySQL**.
-2. Mở PowerShell tại thư mục dự án (`d:\1`) và chạy lệnh triển khai + migration + seed demo:
+2. Clone đúng nhánh **`sprint3-5-hoan-thien`** và chạy cài đặt tự động (tự `npm install`, tự build Frontend, đồng bộ sang `htdocs\taphoa`, tạo CSDL + nạp dữ liệu demo):
    ```powershell
+   git clone -b sprint3-5-hoan-thien https://github.com/TriNiTy577/QuanLyCuaHang.git
+   cd QuanLyCuaHang
    powershell -ExecutionPolicy Bypass -File .\deploy-xampp.ps1 -FreshDb
    ```
-3. Mở trình duyệt Chrome/Edge và truy cập:
+   *(Hoặc nháy đúp thẳng file **`CAI_DAT.bat`** ở thư mục gốc của repo.)*
+3. Mở trình duyệt Chrome hoặc Edge và truy cập:
    - **Ứng dụng POS & Quản trị:** `http://localhost/taphoa`
    - **Cổng giả lập Webhook QR (PoC-2):** `http://localhost/taphoa/payment-simulator/`
+
+> **Chế độ phát triển bằng `npm run dev` (tùy chọn):** Sau khi đã chạy bước 2 để có Backend PHP + CSDL trên XAMPP, bạn có thể chạy Frontend hot-reload ở cổng `5173` bằng lệnh `cd frontend && npm run dev`, rồi truy cập `http://localhost:5173`.
 
 ## 3. Tài khoản demo (chỉ dùng cho môi trường demo)
 
@@ -34,7 +39,7 @@
 ## 4. Cấu trúc dự án
 
 ```
-d:\1
+QuanLyCuaHang/
 ├── backend/                # REST API PHP 8 (/api/v1) theo mô-đun
 │   ├── public/             # Front controller index.php + .htaccess
 │   ├── src/                # auth, user, catalog, inventory, sales, payment, shift, report, audit, common
@@ -49,12 +54,13 @@ d:\1
 ├── sample-data/            # skus_300.csv (5 dòng lỗi), skus_broken_header.csv, script sinh CSV
 ├── docs/                   # API.md, DECISIONS.md, TRACEABILITY.md, DEMO.md, PROMPT_SPRINT_3_TO_5.md
 ├── deploy-xampp.ps1        # Script triển khai 1 lệnh sang C:\xampp\htdocs\taphoa
+├── CAI_DAT.bat             # Trình cài đặt 1-click trên Windows
 └── .env.example            # Mẫu biến môi trường (không đưa bí mật thật vào Git)
 ```
 
 ## 5. Biến môi trường (`.env`)
 
-Sao chép `.env.example` thành `.env` (script `deploy-xampp.ps1` tự tạo nếu chưa có):
+Script `deploy-xampp.ps1` / `CAI_DAT.bat` tự tạo `.env` từ `.env.example` (hoặc bổ sung các biến còn thiếu nếu đã có `.env` từ Sprint 1–2):
 
 - `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME=taphoa_pos`, `DB_USER=root`, `DB_PASS=`
 - `JWT_SECRET`: khóa bí mật ký JWT (HS256, cookie `HttpOnly; SameSite=Strict`, hạn 8 giờ).
@@ -73,8 +79,9 @@ Sao chép `.env.example` thành `.env` (script `deploy-xampp.ps1` tự tạo n�
   Set-Location frontend; npm.cmd test
   ```
 
-## 7. Hướng dẫn quét mã vạch & Phím tắt POS
+## 7. Xử lý nhanh nếu không chạy được
 
-- **Máy quét USB:** đặt con trỏ tại ô quét (phím tắt `F2` ở POS), quét mã — máy tự gửi chuỗi số + `Enter`.
-- **Phím tắt POS:** `F2` (tập trung ô quét), `F9` (thanh toán tiền mặt), `Esc` (đóng hộp thoại).
-- **Camera điện thoại / webcam:** nhấn nút **Camera** ở POS hoặc Nhập kho và cấp quyền camera (Chrome/Edge trên `localhost` hỗ trợ camera không cần HTTPS).
+- **`'vite' is not recognized` hoặc lỗi build Frontend:** Kiểm tra đã cài **Node.js 18+** (`node -v`), xóa `frontend\node_modules` (nếu cài dở) rồi chạy lại `deploy-xampp.ps1 -FreshDb` hoặc `cd frontend && npm install`.
+- **Lỗi kết nối CSDL / MySQL:** Đảm bảo đã bấm **Start** cho **MySQL** và **Apache** trong XAMPP Control Panel (cổng `3306`, user `root`, mật khẩu trống).
+- **Vào `http://localhost/taphoa` bị trang trắng hoặc `404`:** Kiểm tra bạn đang đứng đúng nhánh `sprint3-5-hoan-thien` (`git branch`) trước khi chạy `deploy-xampp.ps1`.
+- **Mở trên `http://localhost/taphoa/api/v1/health`:** Nếu trả về `{"status":"ok",...}` là Apache & PHP đã hoạt động bình thường.
