@@ -8,6 +8,8 @@ taphoa-xampp/
 taphoa-source-dev/
 backend/storage/imports/*
 !backend/storage/imports/.gitkeep
+backend/storage/cache/*
+!backend/storage/cache/.gitkeep
 frontend/cookies.txt
 frontend/vite.log
 .DS_Store
