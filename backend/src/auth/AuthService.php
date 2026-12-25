@@ -5,6 +5,7 @@ namespace App\Auth;
 
 use App\Audit\AuditService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Jwt;
 use App\Common\Request;
 use App\Common\Response;
@@ -25,11 +26,25 @@ final class AuthService
      * Đăng nhập (AC1.1, AC1.3, AC6.4)
      * @return array{user: array<string, mixed>, token: string}
      */
-    public function login(string $username, string $password): array
+    public function login(string $username, string $password, string $clientIp = 'cli'): array
     {
         $username = trim($username);
         if ($username === '' || $password === '') {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập tên đăng nhập và mật khẩu');
+        }
+
+        // Chống Brute-Force: tối đa 5 lần đăng nhập sai trong 15 phút theo username + IP
+        $rlBucket = 'login_' . sha1(strtolower($username) . '|' . $clientIp);
+        $rlState = Cache::checkRateLimit($rlBucket, 5, 900);
+        if ($rlState['retry_after'] > 0) {
+            $mins = max(1, (int)ceil($rlState['retry_after'] / 60));
+            $this->audit->log(null, 'LOGIN_RATE_LIMITED', 'USER_ACCOUNT', null, null, [
+                'username' => $username,
+                'ip'       => $clientIp,
+            ], 'Vượt quá 5 lần đăng nhập sai liên tiếp');
+            throw new ApiException(429, 'TOO_MANY_REQUESTS', "Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau {$mins} phút.", [
+                'retry_after' => $rlState['retry_after'],
+            ]);
         }
 
         $stmt = $this->pdo->prepare("
@@ -41,6 +56,7 @@ final class AuthService
         $user = $stmt->fetch();
 
         if (!$user) {
+            Cache::recordRateLimitHit($rlBucket, 900);
             $this->audit->log(null, 'LOGIN_FAILED', 'USER_ACCOUNT', null, null, ['username' => $username], 'Sai tên đăng nhập');
             throw new ApiException(401, 'BAD_CREDENTIALS', 'Sai tài khoản hoặc mật khẩu');
         }
@@ -51,10 +67,12 @@ final class AuthService
         }
 
         if (!password_verify($password, $user['password_hash'])) {
+            Cache::recordRateLimitHit($rlBucket, 900);
             $this->audit->log((int)$user['user_id'], 'LOGIN_FAILED', 'USER_ACCOUNT', (int)$user['user_id'], null, null, 'Sai mật khẩu');
             throw new ApiException(401, 'BAD_CREDENTIALS', 'Sai tài khoản hoặc mật khẩu');
         }
 
+        Cache::resetRateLimit($rlBucket);
         $roles = $this->loadUserRoles((int)$user['user_id']);
         $token = Jwt::encode((int)$user['user_id']);
 

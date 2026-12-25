@@ -28,6 +28,7 @@ use App\Catalog\CsvImportService;
 use App\Catalog\PriceChangeService;
 use App\Catalog\SkuService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Database;
 use App\Common\Env;
 use App\Common\Jwt;
@@ -78,7 +79,8 @@ try {
 
     // --- AUTH (US-01) ---
     $router->add('POST', '/auth/login', function (Request $req) use ($auth) {
-        $res = $auth->login((string)($req->body['username'] ?? ''), (string)($req->body['password'] ?? ''));
+        $clientIp = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $res = $auth->login((string)($req->body['username'] ?? ''), (string)($req->body['password'] ?? ''), $clientIp);
         Jwt::setAuthCookie($res['token']);
         Response::json($res['user']);
     });
@@ -127,7 +129,8 @@ try {
     // --- CATEGORIES ---
     $router->add('GET', '/categories', function (Request $req) use ($auth, $categories) {
         $auth->requireRoles($req, ['OWNER', 'CASHIER', 'WAREHOUSE']);
-        Response::json($categories->listAll());
+        $data = $categories->listAll();
+        Response::json($data, 200, 300, Cache::lastHit());
     });
 
     $router->add('POST', '/categories', function (Request $req) use ($auth, $categories) {
@@ -239,7 +242,9 @@ try {
 
     $router->add('POST', '/goods-receipts/{id}/confirm', function (Request $req) use ($auth, $inventory) {
         $actor = $auth->requireRoles($req, ['WAREHOUSE', 'OWNER']);
-        Response::json($inventory->confirmReceipt($actor['user_id'], $req->paramInt('id')));
+        $res = $inventory->confirmReceipt($actor['user_id'], $req->paramInt('id'));
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     $router->add('GET', '/inventory', function (Request $req) use ($auth, $inventory) {
@@ -311,13 +316,17 @@ try {
         }
         $inventory->expireStaleQrPayments();
         $isOwner = in_array('OWNER', $actor['roles'], true);
-        Response::json($shifts->closeShift($actor['user_id'], $req->paramInt('id'), (int)$req->body['counted_cash'], $isOwner));
+        $res = $shifts->closeShift($actor['user_id'], $req->paramInt('id'), (int)$req->body['counted_cash'], $isOwner);
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     $router->add('POST', '/shifts/{id}/approve', function (Request $req) use ($auth, $shifts) {
         $actor = $auth->requireRoles($req, ['OWNER']);
         $note = trim((string)($req->body['note'] ?? ''));
-        Response::json($shifts->approveShift($actor['user_id'], $req->paramInt('id'), $note));
+        $res = $shifts->approveShift($actor['user_id'], $req->paramInt('id'), $note);
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     // --- SALES, POS & QR PAYMENTS (US-07, US-08, US-10, US-11, US-12, US-13, US-15) ---
@@ -360,7 +369,9 @@ try {
         $actor = $auth->requireRoles($req, ['CASHIER', 'OWNER']);
         $isOwner = in_array('OWNER', $actor['roles'], true);
         $reason = trim((string)($req->body['reason'] ?? ''));
-        Response::json($sales->cancelOrder($req->paramInt('id'), $actor['user_id'], $isOwner, $reason));
+        $res = $sales->cancelOrder($req->paramInt('id'), $actor['user_id'], $isOwner, $reason);
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     $router->add('POST', '/orders/{id}/payments/cash', function (Request $req) use ($auth, $sales) {
@@ -373,25 +384,33 @@ try {
 
     $router->add('POST', '/orders/{id}/payments/qr', function (Request $req) use ($auth, $payments) {
         $actor = $auth->requireRoles($req, ['CASHIER']);
-        Response::json($payments->createQrPayment($actor['user_id'], $req->paramInt('id')), 201);
+        $res = $payments->createQrPayment($actor['user_id'], $req->paramInt('id'));
+        Cache::invalidateReportCaches();
+        Response::json($res, 201);
     });
 
     $router->add('POST', '/payments/{id}/cancel', function (Request $req) use ($auth, $payments) {
         $actor = $auth->requireRoles($req, ['CASHIER']);
-        Response::json($payments->cancelQrPayment($actor['user_id'], $req->paramInt('id')));
+        $res = $payments->cancelQrPayment($actor['user_id'], $req->paramInt('id'));
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     $router->add('POST', '/payments/{id}/manual-confirm', function (Request $req) use ($auth, $payments) {
         $actor = $auth->requireRoles($req, ['OWNER']);
         $bankTxnId = trim((string)($req->body['bank_txn_id'] ?? ''));
         $note = trim((string)($req->body['note'] ?? ''));
-        Response::json($payments->manualConfirm($actor['user_id'], $req->paramInt('id'), $bankTxnId, $note));
+        $res = $payments->manualConfirm($actor['user_id'], $req->paramInt('id'), $bankTxnId, $note);
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     // --- WEBHOOK & QR EXCEPTIONS (US-11, US-12) ---
     $router->add('POST', '/webhooks/payment', function (Request $req) use ($payments) {
         $sig = $req->header('X-Webhook-Signature');
-        Response::json($payments->handleWebhook($req->rawBody, $sig));
+        $res = $payments->handleWebhook($req->rawBody, $sig);
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     $router->add('GET', '/qr-exceptions', function (Request $req) use ($auth, $payments) {
@@ -402,18 +421,22 @@ try {
     $router->add('POST', '/webhook-events/{id}/resolve', function (Request $req) use ($auth, $payments) {
         $actor = $auth->requireRoles($req, ['OWNER']);
         $note = trim((string)($req->body['note'] ?? $req->body['resolution_note'] ?? ''));
-        Response::json($payments->resolveWebhookEvent($actor['user_id'], $req->paramInt('id'), $note));
+        $res = $payments->resolveWebhookEvent($actor['user_id'], $req->paramInt('id'), $note);
+        Cache::invalidateReportCaches();
+        Response::json($res);
     });
 
     // --- ALERTS, DASHBOARD, REPORTS & AUDIT LOGS (US-18, US-19, US-20, US-21, US-22) ---
     $router->add('GET', '/alerts', function (Request $req) use ($auth, $reports) {
         $auth->requireRoles($req, ['WAREHOUSE', 'OWNER']);
-        Response::json($reports->getAlerts());
+        $data = $reports->getAlerts();
+        Response::json($data, 200, 15, Cache::lastHit());
     });
 
     $router->add('GET', '/dashboard/summary', function (Request $req) use ($auth, $reports) {
         $auth->requireRoles($req, ['OWNER']);
-        Response::json($reports->getDashboardSummary());
+        $data = $reports->getDashboardSummary();
+        Response::json($data, 200, 15, Cache::lastHit());
     });
 
     $router->add('GET', '/reports/revenue', function (Request $req) use ($auth, $reports) {
@@ -433,7 +456,7 @@ try {
                 $rows
             );
         }
-        Response::json($data);
+        Response::json($data, 200, 30, Cache::lastHit());
     });
 
     $router->add('GET', '/reports/qr-reconciliation', function (Request $req) use ($auth, $reports) {
@@ -452,7 +475,7 @@ try {
                 $rows
             );
         }
-        Response::json($data);
+        Response::json($data, 200, 30, Cache::lastHit());
     });
 
     $router->add('GET', '/reports/inventory', function (Request $req) use ($auth, $reports) {
@@ -471,7 +494,7 @@ try {
                 $rows
             );
         }
-        Response::json($data);
+        Response::json($data, 200, 30, Cache::lastHit());
     });
 
     $router->add('GET', '/audit-logs', function (Request $req) use ($auth, $reports) {

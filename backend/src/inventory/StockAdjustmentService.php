@@ -5,6 +5,7 @@ namespace App\Inventory;
 
 use App\Audit\AuditService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Response;
 use PDO;
 
@@ -161,6 +162,7 @@ final class StockAdjustmentService
             );
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -211,6 +213,7 @@ final class StockAdjustmentService
             );
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

@@ -5,6 +5,7 @@ namespace App\Catalog;
 
 use App\Audit\AuditService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Response;
 use PDO;
 
@@ -67,6 +68,7 @@ final class PriceChangeService
             );
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -181,6 +183,7 @@ final class PriceChangeService
                 }
             }
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -221,6 +224,7 @@ final class PriceChangeService
             ['label_status' => 'CONFIRMED', 'sku_id' => $existing['sku_id']],
             'Nhân viên kho xác nhận đã thay tem giá trên kệ'
         );
+        Cache::invalidateReportCaches();
 
         return $this->getById($priceChangeId);
     }

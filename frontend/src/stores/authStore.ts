@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User, Role } from '@/types/api';
+import { clearClientCaches } from '@/utils/clientCache';
 
 interface AuthState {
   user: User | null;
@@ -28,12 +29,14 @@ export const useAuthStore = create<AuthState>()(
 
       setLoading: (isLoading) => set({ isLoading }),
 
-      logout: () =>
+      logout: () => {
+        clearClientCaches();
         set({
           user: null,
           isAuthenticated: false,
           isLoading: false,
-        }),
+        });
+      },
 
       hasRole: (roles: Role[]) => {
         const userRoles = get().user?.roles ?? [];

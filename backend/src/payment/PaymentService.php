@@ -5,6 +5,7 @@ namespace App\Payment;
 
 use App\Audit\AuditService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Env;
 use App\Common\Response;
 use App\Inventory\InventoryService;
@@ -180,6 +181,7 @@ final class PaymentService
                 ->execute([$orderId]);
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -359,6 +361,7 @@ final class PaymentService
             ")->execute([$orderId]);
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
             return [
                 'status'       => 'MATCHED',
                 'event_id'     => $eventId,
@@ -481,6 +484,7 @@ final class PaymentService
             );
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

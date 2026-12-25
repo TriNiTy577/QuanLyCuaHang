@@ -61,10 +61,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $signature = $scenario === 'bad_sig' ? 'invalid_signature_forged_12345' : $adapter->signPayload($payload);
 
+    // Gọi nội bộ loopback để tránh giả mạo Host Header / SSRF
+    $serverName = (string)($_SERVER['SERVER_NAME'] ?? '127.0.0.1');
+    if (!preg_match('/^[a-zA-Z0-9.-]+$/', $serverName)) {
+        $serverName = '127.0.0.1';
+    }
     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $port = (int)($_SERVER['SERVER_PORT'] ?? ($scheme === 'https' ? 443 : 80));
+    $portPart = (($scheme === 'http' && $port !== 80) || ($scheme === 'https' && $port !== 443)) ? ":{$port}" : '';
     $basePath = str_starts_with($_SERVER['REQUEST_URI'] ?? '', '/taphoa') ? '/taphoa' : '';
-    $webhookUrl = "{$scheme}://{$host}{$basePath}/api/v1/webhooks/payment";
+    $webhookUrl = "{$scheme}://{$serverName}{$portPart}{$basePath}/api/v1/webhooks/payment";
 
     $ctx = stream_context_create([
         'http' => [
@@ -103,6 +109,9 @@ $pendingOrders = $pdo->query("
     ORDER BY o.order_id DESC
     LIMIT 10
 ")->fetchAll();
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
 ?>
 <!doctype html>
 <html lang="vi">

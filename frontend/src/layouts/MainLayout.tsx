@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/utils/cn';
 import {
   LayoutDashboardIcon,
@@ -71,6 +72,7 @@ export const MainLayout = () => {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const { user, logout } = useAuthStore();
 
   const isOwner = !!user?.roles.includes('OWNER');
@@ -93,6 +95,7 @@ export const MainLayout = () => {
     } catch {
       // ignore if session already expired
     }
+    queryClient.clear();
     logout();
     navigate('/login', { replace: true, state: null });
   };

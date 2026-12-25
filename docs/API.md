@@ -2,7 +2,8 @@
 
 - **Đường dẫn gốc:** `http://localhost/taphoa/api/v1`
 - **Định dạng:** JSON UTF-8; thời gian ISO 8601 múi giờ `+07:00`; tiền là số nguyên đồng.
-- **Xác thực:** Cookie `taphoa_token` (`HttpOnly; SameSite=Strict`, JWT HS256 chỉ chứa `uid`, TTL 8 giờ; máy chủ nạp lại user và vai trò từ CSDL ở mỗi request).
+- **Xác thực:** Cookie `taphoa_token` (`HttpOnly; SameSite=Strict`, JWT HS256 chỉ chứa `uid`, TTL 8 giờ; máy chủ nạp lại user và vai trò từ CSDL ở mỗi request). Chống Brute-Force `429 TOO_MANY_REQUESTS` khi sai quá 5 lần/15 phút.
+- **Caching & Bảo mật HTTP:** Header `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`. Các endpoint đọc danh mục/cảnh báo/báo cáo hỗ trợ `ETag` (`304 Not Modified`), `Cache-Control` và `X-Cache: HIT|MISS`; endpoint giao dịch giữ `Cache-Control: no-store`.
 - **Webhook:** Xác thực bằng header `X-Webhook-Signature` (HMAC-SHA256 của raw JSON body dùng `WEBHOOK_SECRET`, so sánh hằng thời gian `hash_equals`).
 - **Định dạng lỗi chuẩn:** `{"code": "...", "message": "...", "details": {...}}`
 

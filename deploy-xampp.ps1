@@ -89,13 +89,39 @@ foreach ($envPath in @((Join-Path $ProjectRoot ".env"), (Join-Path $TargetDir ".
     }
 }
 
-# Tạo thư mục lưu tạm CSV preview
+# Tạo thư mục lưu tạm CSV preview & backend cache
 New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "backend\storage\imports") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "backend\storage\cache") | Out-Null
 
-# 3. Tạo .htaccess thống nhất cho Apache (định tuyến /api/v1 và SPA React)
-Write-Host "[3/4] Đang cấu hình Apache .htaccess ..." -ForegroundColor Yellow
+# 3. Tạo .htaccess thống nhất cho Apache (bảo mật, cache tĩnh và định tuyến /api/v1 + SPA)
+Write-Host "[3/4] Đang cấu hình Apache .htaccess (bảo mật & HTTP cache)..." -ForegroundColor Yellow
 $Htaccess = @"
 RewriteEngine On
+
+# Chặn truy cập trực tiếp qua HTTP vào mã nguồn PHP nội bộ, cache, storage, test, CSDL và tài liệu
+RewriteRule ^(backend/(src|storage|tests)|database|docs|sample-data)/ - [F,L]
+
+<FilesMatch "(^\.env|\.ps1$|\.bat$|\.md$)">
+    Require all denied
+</FilesMatch>
+
+# Bảo mật & HTTP Caching Headers
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set Permissions-Policy "camera=(self), microphone=()"
+
+    # Cache dài hạn 1 năm cho JS/CSS đã hash của Vite (assets/*)
+    <FilesMatch "\.(js|css|svg|png|jpg|jpeg|webp|woff2?)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    # Không cache index.html để luôn nhận bản build mới nhất
+    <FilesMatch "^index\.html$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </FilesMatch>
+</IfModule>
 
 # Chuyển mọi yêu cầu /api/v1/* vào PHP Front Controller
 RewriteRule ^api/v1(/.*)?$ backend/public/index.php [QSA,L]

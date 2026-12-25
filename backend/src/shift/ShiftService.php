@@ -5,6 +5,7 @@ namespace App\Shift;
 
 use App\Audit\AuditService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Env;
 use App\Common\Response;
 use PDO;
@@ -138,6 +139,7 @@ final class ShiftService
             }
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -183,6 +185,7 @@ final class ShiftService
             );
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

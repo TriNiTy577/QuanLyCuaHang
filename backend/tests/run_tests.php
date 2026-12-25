@@ -29,6 +29,7 @@ use App\Catalog\CsvImportService;
 use App\Catalog\PriceChangeService;
 use App\Catalog\SkuService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Database;
 use App\Common\Env;
 use App\Common\Jwt;
@@ -55,6 +56,8 @@ if ($ret !== 0) {
     fwrite(STDERR, "Migration thất bại!\n");
     exit(1);
 }
+
+Cache::flush();
 
 $pdo = Database::connect($testDb);
 $audit     = new AuditService($pdo);
@@ -987,6 +990,89 @@ runTest('US18_US19_US21_US22_alerts_revenueReport_auditLogs_andCsvBom', function
     // US-22: Xuất CSV có UTF-8 BOM
     $csv = AlertAndReportService::formatCsvWithBom(['Kỳ', 'Doanh thu'], [[$today, $rev['summary']['grand_total']]]);
     assertTrue(str_starts_with($csv, "\xEF\xBB\xBF"), 'CSV starts with UTF-8 BOM');
+});
+
+echo "\n=== 7. KIỂM THỬ CACHE BACKEND (HIT / MISS / INVALIDATION) ===\n";
+
+runTest('PERF_cacheHitAndInvalidation_categoriesAndReports', function () use ($categories, $reports) {
+    Cache::flush();
+
+    // 1. CategoryService: lần 1 MISS, lần 2 HIT, sau create() tự xóa cache
+    $categories->listAll();
+    assertEquals(false, Cache::lastHit(), 'First categories call must be MISS');
+    $categories->listAll();
+    assertEquals(true, Cache::lastHit(), 'Second categories call must be HIT');
+
+    $created = $categories->create(['category_name' => 'Nhóm Test Cache', 'min_stock_default' => 5, 'near_expiry_days' => 7]);
+    $after = $categories->listAll();
+    assertEquals(false, Cache::lastHit(), 'Cache must be invalidated after create category');
+    $found = array_filter($after['items'], fn($c) => $c['category_id'] === $created['category_id']);
+    assertTrue(count($found) === 1, 'New category appears after invalidation');
+
+    // 2. Dashboard / Alerts cache: lần 1 MISS, lần 2 HIT, invalidateReportCaches() xóa ngay
+    $reports->getDashboardSummary();
+    $reports->getDashboardSummary();
+    assertEquals(true, Cache::lastHit(), 'Second dashboard call hits cache');
+    Cache::invalidateReportCaches();
+    $reports->getDashboardSummary();
+    assertEquals(false, Cache::lastHit(), 'Dashboard misses right after invalidateReportCaches()');
+});
+
+echo "\n=== 8. KIỂM THỬ BẢO MẬT (RATE LIMIT, SQLI, JWT, IDOR, CSV INJECTION) ===\n";
+
+runTest('SEC_loginBruteForceRateLimit_blocksAfter5Failures', function () use ($auth, $pdo) {
+    Cache::flush();
+    $ip = '192.0.2.55';
+    for ($i = 1; $i <= 5; $i++) {
+        expectApiError(fn() => $auth->login('owner', 'SaiMatKhau#' . $i, $ip), 401, 'BAD_CREDENTIALS');
+    }
+    // Lần thứ 6 phải bị chặn HTTP 429 TOO_MANY_REQUESTS + ghi AUDIT_LOG
+    expectApiError(fn() => $auth->login('owner', 'Owner@123', $ip), 429, 'TOO_MANY_REQUESTS');
+    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'LOGIN_RATE_LIMITED'")->fetchColumn();
+    assertTrue($cnt >= 1, 'LOGIN_RATE_LIMITED must be logged');
+
+    // Kiểm tra đăng nhập thành công từ IP hợp lệ khác vẫn hoạt động & xóa rate limit khi đúng mật khẩu
+    $ok = $auth->login('owner', 'Owner@123', '192.0.2.99');
+    assertEquals('owner', $ok['user']['username']);
+    Cache::flush();
+});
+
+runTest('SEC_sqlInjectionResistance_andJwtTampering', function () use ($auth, $skus, $sales, $shifts, $cashierId, $ownerId) {
+    // 1. SQL injection payloads ở login và tìm kiếm SKU không được phép vượt xác thực hay lỗi SQL
+    expectApiError(fn() => $auth->login("' OR '1'='1", "' OR '1'='1", '198.51.100.1'), 401, 'BAD_CREDENTIALS');
+    expectApiError(fn() => $auth->login("owner' --", 'anything', '198.51.100.1'), 401, 'BAD_CREDENTIALS');
+    $sqliList = $skus->listSkus("'; DROP TABLE sku; --");
+    assertEquals(0, $sqliList['total'], 'SQLi search returns safe empty result');
+
+    // 2. Giả mạo chữ ký JWT -> bị từ chối null / 401 UNAUTHENTICATED
+    $validJwt = Jwt::encode($ownerId);
+    $parts = explode('.', $validJwt);
+    $tamperedJwt = $parts[0] . '.' . $parts[1] . '.forged_sig_123';
+    assertEquals(null, Jwt::decodeUserId($tamperedJwt), 'Tampered JWT signature rejected');
+    expectApiError(
+        fn() => $auth->authenticate(new Request('GET', '/auth/me', [], [], [Jwt::COOKIE_NAME => $tamperedJwt])),
+        401,
+        'UNAUTHENTICATED'
+    );
+
+    // 3. IDOR: Thu ngân B không được đọc hoặc hủy đơn của ca Thu ngân khác nếu không phải chủ ca
+    $c2Orders = $sales->listOrders(null, 999999, false);
+    assertEquals(0, count($c2Orders['items']), 'Cashier cannot list other cashiers orders');
+});
+
+runTest('SEC_csvFormulaInjectionSanitized', function () {
+    $csv = AlertAndReportService::formatCsvWithBom(
+        ['Sản phẩm', 'Số tiền', 'Số lượng điều chỉnh'],
+        [
+            ['=CMD("calc")', 50000, -3],
+            ['+SUM(A1:A2)', '@HYPERLINK("http://evil.test")', '-not-a-number'],
+        ]
+    );
+    assertTrue(str_contains($csv, "'=CMD("), 'Formula starting with = must be prefixed with single quote');
+    assertTrue(str_contains($csv, "'+SUM("), 'Formula starting with + must be prefixed with single quote');
+    assertTrue(str_contains($csv, "'@HYPERLINK("), 'Formula starting with @ must be prefixed with single quote');
+    assertTrue(str_contains($csv, ',-3'), 'Pure negative integer -3 must remain unquoted numeric');
+    assertTrue(str_contains($csv, "'-not-a-number"), 'Text starting with - must be neutralized');
 });
 
 echo "\n==================================================\n";

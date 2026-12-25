@@ -5,6 +5,7 @@ namespace App\Sales;
 
 use App\Audit\AuditService;
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Response;
 use App\Inventory\InventoryService;
 use DateTimeImmutable;
@@ -52,6 +53,7 @@ final class SalesService
                 ->execute([$refCode, $orderId]);
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
             throw $e;
@@ -263,6 +265,7 @@ final class SalesService
 
             $this->recalculateOrderTotal($orderId);
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
             throw $e;
@@ -304,6 +307,7 @@ final class SalesService
                 ->execute([$quantity, $itemId]);
             $this->recalculateOrderTotal($orderId);
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
             throw $e;
@@ -503,6 +507,7 @@ final class SalesService
             ")->execute([$totalAmount, $orderId]);
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

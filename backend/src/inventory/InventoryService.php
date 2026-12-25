@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Inventory;
 
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Response;
 use DateTimeImmutable;
 use PDO;
@@ -445,6 +446,7 @@ final class InventoryService
             ")->execute([$receiptId]);
 
             $this->pdo->commit();
+            Cache::invalidateReportCaches();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

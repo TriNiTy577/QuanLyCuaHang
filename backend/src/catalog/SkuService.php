@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Catalog;
 
 use App\Common\ApiException;
+use App\Common\Cache;
 use App\Common\Response;
 use PDO;
 
@@ -229,6 +230,7 @@ final class SkuService
             WHERE sku_id = ?
         ");
         $upd->execute([$categoryId, $barcode, $name, $unit, $hasExpiry, $minStock, $status, $skuId]);
+        Cache::invalidateReportCaches();
 
         return $this->getById($skuId);
     }

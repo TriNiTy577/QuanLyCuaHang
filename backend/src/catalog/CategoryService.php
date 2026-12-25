@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Catalog;
 
 use App\Common\ApiException;
+use App\Common\Cache;
 use PDO;
 
 final class CategoryService
@@ -20,20 +21,22 @@ final class CategoryService
      */
     public function listAll(): array
     {
-        $rows = $this->pdo->query("
-            SELECT category_id, category_name, min_stock_default, near_expiry_days
-            FROM category
-            ORDER BY category_id ASC
-        ")->fetchAll();
+        return Cache::remember('categories_all', 300, function (): array {
+            $rows = $this->pdo->query("
+                SELECT category_id, category_name, min_stock_default, near_expiry_days
+                FROM category
+                ORDER BY category_id ASC
+            ")->fetchAll();
 
-        $items = array_map(fn($r) => [
-            'category_id'       => (int)$r['category_id'],
-            'category_name'     => $r['category_name'],
-            'min_stock_default' => (int)$r['min_stock_default'],
-            'near_expiry_days'  => (int)$r['near_expiry_days'],
-        ], $rows);
+            $items = array_map(fn($r) => [
+                'category_id'       => (int)$r['category_id'],
+                'category_name'     => $r['category_name'],
+                'min_stock_default' => (int)$r['min_stock_default'],
+                'near_expiry_days'  => (int)$r['near_expiry_days'],
+            ], $rows);
 
-        return ['items' => $items, 'total' => count($items)];
+            return ['items' => $items, 'total' => count($items)];
+        });
     }
 
     /**
@@ -65,6 +68,8 @@ final class CategoryService
         ");
         $ins->execute([$name, $minStock, $nearDays]);
         $id = (int)$this->pdo->lastInsertId();
+        Cache::delete('categories_all');
+        Cache::invalidateReportCaches();
 
         return [
             'category_id'       => $id,
@@ -100,6 +105,8 @@ final class CategoryService
             WHERE category_id = ?
         ");
         $upd->execute([$name, $minStock, $nearDays, $id]);
+        Cache::delete('categories_all');
+        Cache::invalidateReportCaches();
 
         return [
             'category_id'       => $id,

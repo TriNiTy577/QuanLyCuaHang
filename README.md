@@ -4,7 +4,7 @@
 - **POS & Thanh toán:** Quét mã vạch (USB / Camera HD / Tải ảnh hoặc `Ctrl+V`), thanh toán tiền mặt tính tiền thối, thanh toán **QR động VietQR** giữ tồn 5 phút, **Webhook HMAC-SHA256** (PoC-2 + cổng giả lập `payment-simulator/`), xử lý ngoại lệ QR & xác nhận thủ công.
 - **Kho & FEFO:** Nhập kho theo đợt/HSD, trừ tồn **FEFO** nguyên tử chống bán âm đồng thời (**PoC-1**), đề xuất & duyệt điều chỉnh tồn, thẻ kho lịch sử nhập/xuất, cảnh báo tồn thấp & sắp hết hạn.
 - **Danh mục & Giá:** Quản lý SKU, nhập CSV 300 dòng (xem trước & tách dòng lỗi), đổi giá giữ nguyên giá đơn cũ, quy trình in tem giá & Kho xác nhận đã thay tem.
-- **Quản trị & Báo cáo:** Phân quyền RBAC nhiều vai trò tức thì, quản lý ca thu ngân & duyệt chênh lệch, Dashboard thời gian thực, 3 báo cáo (Doanh thu, Đối soát QR, Tồn kho & Hao hụt) xuất **CSV UTF-8 BOM** chuẩn Excel, và **Nhật ký kiểm toán (`AUDIT_LOG`)** chỉ ghi thêm (append-only).
+- **Quản trị, Bảo mật & Hiệu năng:** Phân quyền RBAC nhiều vai trò tức thì, giới hạn tốc độ đăng nhập `429` chống Brute-Force, **Cache 2 tầng Frontend/Backend** (`TanStack Query` + `localStorage` TTL, `APCu/File Cache` + `ETag 304`), tách chunk Vite, quản lý ca thu ngân & duyệt chênh lệch, Dashboard thời gian thực, 3 báo cáo xuất **CSV UTF-8 BOM** chống Formula Injection, và **Nhật ký kiểm toán (`AUDIT_LOG`)** chỉ ghi thêm.
 
 ## 1. Yêu cầu môi trường
 
@@ -70,14 +70,15 @@ Script `deploy-xampp.ps1` / `CAI_DAT.bat` tự tạo `.env` từ `.env.example` 
 
 ## 6. Chạy kiểm thử tự động
 
-- **Backend (43/43 test — Unit + Tích hợp MariaDB thật + PoC-1 10 tiến trình + PoC-2 Webhook + Sprint 3–5):**
+- **Backend (47/47 test — Unit + Tích hợp MariaDB thật + PoC-1 + PoC-2 + Sprint 3–5 + Cache + Bảo mật):**
   ```powershell
   C:\xampp\php\php.exe backend\tests\run_tests.php
   ```
-- **Frontend (98/98 test — Vitest):**
+- **Frontend (101/101 test — Vitest):**
   ```powershell
   Set-Location frontend; npm.cmd test
   ```
+- **Kịch bản kiểm thử đầy đủ:** Xem [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md).
 
 ## 7. Xử lý nhanh nếu không chạy được
 
