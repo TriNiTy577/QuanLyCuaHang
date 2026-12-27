@@ -17,9 +17,9 @@ export const AlertsPage = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900">Trung tâm cảnh báo kho</h1>
+          <h1 className="text-2xl font-bold text-surface-900">Cảnh báo kho</h1>
           <p className="text-surface-500">
-            Cảnh báo SKU dưới ngưỡng tồn tối thiểu và đợt hàng cận hạn / hết hạn theo nhóm hàng (US-18, G4)
+            Kiểm tra hàng cần nhập thêm và các lô sắp đến hạn.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetch()}>
@@ -34,7 +34,7 @@ export const AlertsPage = () => {
             Tồn dưới ngưỡng ({lowStock.length})
           </TabsTrigger>
           <TabsTrigger value="near_expiry">
-            Cận hạn & Hết hạn ({nearExpiry.length})
+            Cận hạn và hết hạn ({nearExpiry.length})
           </TabsTrigger>
         </TabsList>
 

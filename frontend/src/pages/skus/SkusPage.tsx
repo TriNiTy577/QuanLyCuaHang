@@ -23,7 +23,7 @@ export const SkusPage = () => {
   const isOwner = canWrite(roles, 'skus');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
-  const [selectedStatus, setSelectedStatus] = useState<string>('');
+  const [selectedStatus, setSelectedStatus] = useState<SkuStatus | ''>('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -39,7 +39,7 @@ export const SkusPage = () => {
   } = useSkus({
     q: searchTerm || undefined,
     category_id: selectedCategory ? Number(selectedCategory) : undefined,
-    status: selectedStatus as 'ACTIVE' | 'DISCONTINUED' | undefined,
+    status: selectedStatus || undefined,
     page,
     size: pageSize,
   });
@@ -49,7 +49,7 @@ export const SkusPage = () => {
     setSelectedCategory('');
     setSelectedStatus('');
     setPage(1);
-    refetch();
+    if (!selectedCategory && !selectedStatus && !searchTerm && page === 1) void refetch();
   };
 
   const handlePageChange = (newPage: number) => {
@@ -76,7 +76,7 @@ export const SkusPage = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Quản lý sản phẩm</h1>
-          <p className="text-surface-500">Danh sách SKU cửa hàng</p>
+          <p className="text-surface-500">{isOwner ? 'Tra cứu sản phẩm và thay đổi giá bán.' : 'Tra cứu giá bán và số lượng có thể bán.'}</p>
         </div>
         {isOwner && (
           <div className="flex items-center gap-2">
@@ -105,32 +105,33 @@ export const SkusPage = () => {
                   placeholder="Tìm theo mã, tên, mã vạch..."
                   className="w-64 pl-9"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  aria-label="Tìm sản phẩm"
+                  onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                   onKeyDown={(e) => e.key === 'Enter' && setPage(1)}
                 />
               </div>
-              <Select value={selectedCategory} onValueChange={(v) => setSelectedCategory(v ? String(Number(v)) : '')}>
-                <SelectTrigger className="w-[180px]">
+              <Select value={selectedCategory || 'ALL'} onValueChange={v => { setSelectedCategory(v === 'ALL' ? '' : v); setPage(1); }}>
+                <SelectTrigger className="w-[180px]" aria-label="Lọc theo danh mục">
                   <SelectValue placeholder="Tất cả danh mục" />
-                  <SelectContent>
-                    <SelectItem value="">Tất cả danh mục</SelectItem>
-                    {categories?.map((cat: Category) => (
-                      <SelectItem key={cat.id} value={String(cat.id)}>{cat.name}</SelectItem>
-                    ))}
-                  </SelectContent>
                 </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Tất cả danh mục</SelectItem>
+                  {categories?.map((cat: Category) => (
+                    <SelectItem key={cat.id} value={String(cat.id)}>{cat.name}</SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              <Select value={selectedStatus} onValueChange={(v) => setSelectedStatus(v as SkuStatus | '')}>
-                <SelectTrigger className="w-[150px]">
+              <Select value={selectedStatus || 'ALL'} onValueChange={v => { setSelectedStatus(v === 'ALL' ? '' : v as SkuStatus); setPage(1); }}>
+                <SelectTrigger className="w-[160px]" aria-label="Lọc theo trạng thái">
                   <SelectValue placeholder="Tất cả trạng thái" />
-                  <SelectContent>
-                    <SelectItem value="">Tất cả trạng thái</SelectItem>
-                    <SelectItem value="ACTIVE">Đang bán</SelectItem>
-                    <SelectItem value="DISCONTINUED">Ngừng bán</SelectItem>
-                  </SelectContent>
                 </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Tất cả trạng thái</SelectItem>
+                  <SelectItem value="ACTIVE">Đang bán</SelectItem>
+                  <SelectItem value="DISCONTINUED">Ngừng bán</SelectItem>
+                </SelectContent>
               </Select>
-              <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
+              <Button variant="outline" size="icon" onClick={handleReset} title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
                 <RotateCcwIcon className="h-4 w-4" />
               </Button>
             </div>
@@ -141,14 +142,14 @@ export const SkusPage = () => {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[140px] whitespace-nowrap">Mã hàng / Barcode</TableHead>
-                  <TableHead className="min-w-[200px] whitespace-nowrap">Tên sản phẩm</TableHead>
-                  <TableHead className="min-w-[160px] whitespace-nowrap">Danh mục</TableHead>
+                  <TableHead className="min-w-[140px] whitespace-nowrap">Mã hàng / Mã vạch</TableHead>
+                  <TableHead className="min-w-[160px] whitespace-nowrap">Tên sản phẩm</TableHead>
+                  <TableHead className="min-w-[120px] whitespace-nowrap">Danh mục</TableHead>
                   <TableHead className="w-[80px] whitespace-nowrap">ĐVT</TableHead>
                   <TableHead className="text-right w-[130px] whitespace-nowrap">Giá bán</TableHead>
                   <TableHead className="text-right w-[100px] whitespace-nowrap">Tồn kho</TableHead>
-                  <TableHead className="w-[120px] whitespace-nowrap">Trạng thái</TableHead>
-                  {isOwner && <TableHead className="text-right w-[100px] whitespace-nowrap">Thao tác</TableHead>}
+                  <TableHead className="w-[112px] text-center whitespace-nowrap">Trạng thái</TableHead>
+                  {isOwner && <TableHead className="text-right w-[156px] whitespace-nowrap">Thao tác</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -167,7 +168,7 @@ export const SkusPage = () => {
                   ))
                 ) : isError ? (
                   <TableRow>
-                    <TableCell colSpan={isOwner ? 8 : 7} className="text-center text-destructive py-8">
+                    <TableCell colSpan={isOwner ? 8 : 7} className="text-center text-danger-700 py-8">
                       Đã có lỗi khi tải dữ liệu. Vui lòng thử lại.
                     </TableCell>
                   </TableRow>
@@ -208,26 +209,26 @@ export const SkusPage = () => {
                       <TableCell className="text-right font-medium text-surface-700">{formatCurrency(sku.price)}</TableCell>
                       <TableCell className="text-right font-medium">
                         {sku.currentStock > 0 ? (
-                          <span className={sku.currentStock <= (sku as any).minStock ? 'text-warning-600' : 'text-success-600'}>
+                          <span className={sku.currentStock < (sku.effectiveMinStock ?? sku.minStock) ? 'text-warning-700' : 'text-surface-900'}>
                             {sku.currentStock}
                           </span>
                         ) : (
-                          <span className="text-destructive">0</span>
+                          <span className="text-danger-700">0</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="text-center">
                         <Badge variant={sku.status === 'ACTIVE' ? 'success' : 'danger'} className="whitespace-nowrap">
                           {sku.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}
                         </Badge>
                       </TableCell>
                       {isOwner && (
-                        <TableCell className="text-right space-x-1">
-                          <Button variant="ghost" size="sm" onClick={() => setPricingSku(sku)}>
-                            <TagIcon className="h-4 w-4 mr-1 text-primary-600" />
+                        <TableCell className="text-right whitespace-nowrap space-x-1">
+                          <Button variant="ghost" className="gap-1 px-2" size="sm" onClick={() => setPricingSku(sku)}>
+                            <TagIcon className="h-4 w-4 text-primary-600" />
                             Đổi giá
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleEditClick(sku)}>
-                            <Edit2Icon className="h-4 w-4 mr-1" />
+                          <Button variant="ghost" className="gap-1 px-2" size="sm" onClick={() => handleEditClick(sku)}>
+                            <Edit2Icon className="h-4 w-4" />
                             Sửa
                           </Button>
                         </TableCell>

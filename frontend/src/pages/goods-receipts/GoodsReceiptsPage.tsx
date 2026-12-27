@@ -184,7 +184,7 @@ export const GoodsReceiptsPage = () => {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
+              <Button variant="outline" size="icon" onClick={handleReset} title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
                 <RotateCcwIcon className="h-4 w-4" />
               </Button>
             </div>
@@ -201,7 +201,7 @@ export const GoodsReceiptsPage = () => {
                   <TableHead className="min-w-[140px] whitespace-nowrap">Người tạo</TableHead>
                   <TableHead className="w-[100px] text-right whitespace-nowrap">Tổng dòng</TableHead>
                   <TableHead className="w-[100px] text-right whitespace-nowrap">Tổng SL</TableHead>
-                  <TableHead className="w-[130px] whitespace-nowrap">Trạng thái</TableHead>
+                  <TableHead className="w-[130px] text-center whitespace-nowrap">Trạng thái</TableHead>
                   <TableHead className="text-right w-[100px] whitespace-nowrap">Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
@@ -267,7 +267,7 @@ export const GoodsReceiptsPage = () => {
                         <TableCell className="text-right font-mono text-sm text-surface-700">
                           {totals.totalQty}
                         </TableCell>
-                        <TableCell>{getStatusBadge(receipt.status)}</TableCell>
+                        <TableCell className="text-center">{getStatusBadge(receipt.status)}</TableCell>
                         <TableCell className="text-right">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>

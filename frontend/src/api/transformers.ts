@@ -113,6 +113,7 @@ export const transformBackendSku = (backend: BackendSkuRaw): Sku => ({
   unit: backend.unit,
   price: backend.price,
   minStock: backend.min_stock,
+  effectiveMinStock: backend.effective_min_stock ?? backend.min_stock ?? 0,
   hasExpiry: backend.has_expiry,
   status: backend.status,
   currentStock: backend.available_qty,

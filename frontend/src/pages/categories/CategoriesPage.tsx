@@ -80,7 +80,7 @@ export const CategoriesPage = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
-              <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
+              <Button variant="outline" size="icon" onClick={handleReset} title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
                 <RotateCcwIcon className="h-4 w-4" />
               </Button>
             </div>
@@ -94,7 +94,7 @@ export const CategoriesPage = () => {
                   <TableHead className="w-[80px] whitespace-nowrap">ID</TableHead>
                   <TableHead className="min-w-[200px] whitespace-nowrap">Tên nhóm hàng</TableHead>
                   <TableHead className="text-right whitespace-nowrap">Tồn tối thiểu mặc định</TableHead>
-                  <TableHead className="text-right whitespace-nowrap">Cảnh báo cận date (ngày)</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Báo trước khi hết hạn (ngày)</TableHead>
                   {isOwner && <TableHead className="text-right whitespace-nowrap">Thao tác</TableHead>}
                 </TableRow>
               </TableHeader>

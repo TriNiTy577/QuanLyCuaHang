@@ -96,6 +96,7 @@ export interface Sku {
   unit: string;
   price: number; // integer VND
   minStock: number;
+  effectiveMinStock?: number;
   hasExpiry: boolean;
   status: SkuStatus;
   currentStock: number; // available_qty

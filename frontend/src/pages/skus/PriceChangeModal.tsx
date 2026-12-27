@@ -58,7 +58,7 @@ export const PriceChangeModal = ({ sku, onClose }: PriceChangeModalProps) => {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <TagIcon className="h-5 w-5 text-primary-600" />
-            Đổi giá bán lẻ (US-04)
+            Đổi giá bán
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">

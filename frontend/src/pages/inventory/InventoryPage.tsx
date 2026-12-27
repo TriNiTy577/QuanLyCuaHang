@@ -13,6 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useAlerts } from '@/api/sprint3to5';
 import { useInventory } from '@/api/inventory';
 import type { InventoryItem, InventoryBatch } from '@/types/api';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/DropdownMenu';
@@ -109,6 +110,8 @@ export const InventoryPage = () => {
   const [historySkuId, setHistorySkuId] = useState<number | null>(null);
   const user = useAuthStore((s) => s.user);
   const canViewMovements = !!user?.roles.some((r) => r === 'OWNER' || r === 'WAREHOUSE');
+  const { data: alerts } = useAlerts(canViewMovements);
+  const lowStockIds = useMemo(() => new Set(alerts?.low_stock?.map(row => Number(row.sku_id))), [alerts]);
 
   const { data: inventoryData, isLoading, isError, refetch } = useInventory(searchTerm, page, pageSize);
 
@@ -162,8 +165,8 @@ export const InventoryPage = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between mt-2">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900">Kiểm kho & Tồn kho</h1>
-          <p className="text-surface-500">Theo dõi số lượng tồn kho theo lô (FEFO)</p>
+          <h1 className="text-2xl font-bold text-surface-900">Tồn kho theo lô</h1>
+          <p className="text-surface-500">Chọn một mặt hàng để xem chi tiết từng lô và hạn sử dụng.</p>
         </div>
       </div>
 
@@ -175,7 +178,7 @@ export const InventoryPage = () => {
               <div className="relative w-64">
                 <SearchIcon className="absolute left-2.5 top-2.5 h-4 w-4 text-surface-400" />
                 <Input
-                  placeholder="Tìm kiếm mã, tên sản phẩm, mã vạch..."
+                  aria-label="Tìm trong kho" placeholder="Tên, mã hàng, mã vạch"
                   className="pl-9"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -204,7 +207,7 @@ export const InventoryPage = () => {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
+              <Button variant="outline" size="icon" onClick={handleReset} title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
                 <RotateCcwIcon className="h-4 w-4" />
               </Button>
             </div>
@@ -222,7 +225,7 @@ export const InventoryPage = () => {
                   <TableHead className="w-[80px] text-center">ĐVT</TableHead>
                   <TableHead className="w-[100px] text-right">Tổng tồn</TableHead>
                   <TableHead className="w-[100px] text-right">Có sẵn</TableHead>
-                  <TableHead className="w-[140px]">Trạng thái</TableHead>
+                  <TableHead className="w-[140px] text-center">Hạn sử dụng</TableHead>
                   <TableHead className="w-[50px] text-center"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -299,33 +302,38 @@ export const InventoryPage = () => {
                           <TableCell className="font-medium text-surface-900">{item.skuName}</TableCell>
                           <TableCell className="text-center text-surface-600">{item.unit}</TableCell>
                           <TableCell className="text-right font-medium text-surface-900">{item.totalQty}</TableCell>
-                          <TableCell className="text-right font-medium text-primary-600">{item.availableQty}</TableCell>
+                          <TableCell className="text-right font-medium">
+                            {lowStockIds.has(item.skuId) ? (
+                              <span className="text-danger-700 whitespace-nowrap"><span className="text-xs mr-1">Tồn thấp</span> {item.availableQty}</span>
+                            ) : <span className="text-primary-700">{item.availableQty}</span>}
+                          </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-2">
-                              {hasExpiry && (
+                            <div className="flex items-center justify-center gap-2">
+                              {item.totalQty === 0 && <span className="text-xs text-surface-500">Hết hàng</span>}
+                              {item.totalQty > 0 && hasExpiry && (
                                 <>
                                   {hasExpiredBatches && (
-                                    <Badge variant="danger" className="bg-danger-600 border-danger-700 text-white text-[10px]">
+                                    <Badge variant="danger" className="bg-danger-600 border-danger-700 text-white text-xs">
                                       <AlertTriangleIcon className="h-2.5 w-2.5 mr-0.5" />
                                       Hết hạn
                                     </Badge>
                                   )}
                                   {hasNearExpiryBatches && !hasExpiredBatches && (
-                                    <Badge variant="warning" className="bg-warning-100 border-warning-300 text-warning-800 font-semibold text-[10px]">
+                                    <Badge variant="warning" className="bg-warning-100 border-warning-300 text-warning-800 font-semibold text-xs">
                                       <ClockIcon className="h-2.5 w-2.5 mr-0.5" />
                                       Cận hạn
                                     </Badge>
                                   )}
                                   {!hasExpiredBatches && !hasNearExpiryBatches && (
-                                    <Badge variant="success" className="bg-success-50 border-success-300 text-success-700 text-[10px]">
+                                    <Badge variant="success" className="bg-success-50 border-success-300 text-success-700 text-xs">
                                       <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
-                                      An toàn
+                                      Còn hạn
                                     </Badge>
                                   )}
                                 </>
                               )}
-                              {!hasExpiry && (
-                                <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700 text-[10px]">
+                              {item.totalQty > 0 && !hasExpiry && (
+                                <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700 text-xs">
                                   <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
                                   Không HSD
                                 </Badge>
