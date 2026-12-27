@@ -48,16 +48,16 @@ export const AuditLogsPage = () => {
       <div>
         <h1 className="text-2xl font-bold text-surface-900 flex items-center gap-2">
           <ShieldCheckIcon className="h-6 w-6 text-primary-600" />
-          Nhật ký thao tác (Audit Log)
+          Nhật ký thao tác
         </h1>
         <p className="text-surface-500">
-          Chỉ đọc — Được bảo vệ bởi trigger CSDL chống sửa/xóa (US-21, BR-10)
+          Tra cứu thay đổi theo thời gian và người thực hiện. Nhật ký chỉ cho phép xem.
         </p>
       </div>
 
       <Card>
         <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <CardTitle className="text-base">Lịch sử kiểm toán ({total} bản ghi)</CardTitle>
+          <CardTitle className="text-base">Lịch sử thao tác ({total} bản ghi)</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Lọc loại thao tác"
@@ -70,9 +70,9 @@ export const AuditLogsPage = () => {
                 <option key={a} value={a}>{a}</option>
               ))}
             </select>
-            <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="w-36 h-9" />
+            <Input type="date" aria-label="Từ ngày" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="w-36 h-9" />
             <span className="text-surface-400">→</span>
-            <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="w-36 h-9" />
+            <Input type="date" aria-label="Đến ngày" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="w-36 h-9" />
           </div>
         </CardHeader>
         <CardContent>

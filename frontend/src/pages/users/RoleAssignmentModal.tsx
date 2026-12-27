@@ -92,7 +92,7 @@ export const RoleAssignmentModal = ({ user, isOpen, onClose, onSuccess }: RoleAs
   const toggleRole = (role: Role) => {
     // Prevent unchecking OWNER if this is the last active owner
     if (role === 'OWNER' && isLastActiveOwner && selectedRoles.includes('OWNER')) {
-      setError('Không thể gỡ quyền Chủ cửa hàng: đây là Owner ACTIVE duy nhất');
+      setError('Không thể gỡ quyền Chủ cửa hàng: đây là chủ cửa hàng duy nhất đang hoạt động');
       return;
     }
     setError('');
@@ -131,7 +131,7 @@ export const RoleAssignmentModal = ({ user, isOpen, onClose, onSuccess }: RoleAs
               <div className="text-sm text-warning-700">
                 <span className="font-medium">Cảnh báo: </span>
                 Đây là <strong>Chủ cửa hàng hoạt động duy nhất</strong> trong hệ thống.
-                Quyền OWNER không thể gỡ bỏ để đảm bảo luôn có ít nhất một Owner quản trị.
+                Cửa hàng cần có ít nhất một tài khoản chủ cửa hàng đang hoạt động.
               </div>
             </div>
           )}

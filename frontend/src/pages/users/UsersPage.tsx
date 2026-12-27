@@ -158,7 +158,7 @@ export const UsersPage = () => {
               <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-surface-400" />
               <Input
                 placeholder="Tìm kiếm tên đăng nhập, họ tên..."
-                className="pl-9 pr-9 h-9 bg-white"
+                className="pl-9 pr-9 h-10 bg-white"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -178,7 +178,7 @@ export const UsersPage = () => {
             <Select value={roleFilter} onValueChange={handleRoleFilterChange}>
               <SelectTrigger
                 className={cn(
-                  'h-9 w-auto min-w-[160px] shrink-0 whitespace-nowrap',
+                  'h-10 w-auto min-w-[160px] shrink-0 whitespace-nowrap',
                   roleFilter !== 'ALL' && 'border-primary-300 bg-primary-50 text-primary-600'
                 )}
               >
@@ -204,7 +204,7 @@ export const UsersPage = () => {
             <Select value={statusFilter} onValueChange={handleStatusFilterChange}>
               <SelectTrigger
                 className={cn(
-                  'h-9 w-auto min-w-[165px] shrink-0 whitespace-nowrap',
+                  'h-10 w-auto min-w-[165px] shrink-0 whitespace-nowrap',
                   statusFilter !== 'ALL' && 'border-primary-300 bg-primary-50 text-primary-600'
                 )}
               >
@@ -238,7 +238,7 @@ export const UsersPage = () => {
               title={hasActiveFilters ? 'Đặt lại bộ lọc & làm mới' : 'Làm mới dữ liệu'}
               aria-label={hasActiveFilters ? 'Đặt lại bộ lọc & làm mới' : 'Làm mới dữ liệu'}
               className={cn(
-                'h-9 w-9 p-0 shrink-0 flex items-center justify-center rounded-lg transition-colors',
+                'h-10 w-10 p-0 shrink-0 flex items-center justify-center rounded-lg transition-colors',
                 hasActiveFilters
                   ? 'border-primary-300 bg-primary-50 text-primary-600 hover:bg-primary-100'
                   : 'text-surface-600 hover:bg-surface-100 border-gray-200 bg-white'
@@ -267,8 +267,8 @@ export const UsersPage = () => {
                       <TableHead className="w-12">ID</TableHead>
                       <TableHead>Tên đăng nhập</TableHead>
                       <TableHead>Họ tên</TableHead>
-                      <TableHead className="min-w-[260px] whitespace-nowrap">Vai trò</TableHead>
-                      <TableHead className="w-36 whitespace-nowrap">Trạng thái</TableHead>
+                      <TableHead className="min-w-[160px] whitespace-nowrap">Vai trò</TableHead>
+                      <TableHead className="w-36 text-center whitespace-nowrap">Trạng thái</TableHead>
                       <TableHead className="w-40 whitespace-nowrap">Ngày tạo</TableHead>
                       <TableHead className="text-right w-24 whitespace-nowrap">Thao tác</TableHead>
                     </TableRow>
@@ -291,7 +291,7 @@ export const UsersPage = () => {
                               {getRoleBadges(user.roles)}
                             </div>
                           </TableCell>
-                          <TableCell>{getStatusBadge(user.status)}</TableCell>
+                          <TableCell className="text-center">{getStatusBadge(user.status)}</TableCell>
                           <TableCell className="text-surface-500 whitespace-nowrap">
                             {formatDate(user.createdAt)}
                           </TableCell>
