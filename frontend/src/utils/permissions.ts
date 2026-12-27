@@ -40,7 +40,7 @@ export const canWrite = (
       return userRoles.includes('OWNER');
 
     case 'pos':
-      return userRoles.includes('CASHIER');
+      return hasRole(userRoles, ['CASHIER', 'OWNER']);
 
     default:
       return false;
@@ -67,12 +67,14 @@ export const canRead = (
     case 'receipts':
       return userRoles.includes('OWNER') || userRoles.includes('WAREHOUSE');
 
-    case 'inventory':
     case 'shifts':
+      return hasRole(userRoles, ['CASHIER', 'OWNER']);
+
+    case 'inventory':
       return userRoles.includes('OWNER') || userRoles.includes('CASHIER') || userRoles.includes('WAREHOUSE');
 
     case 'pos':
-      return userRoles.includes('CASHIER');
+      return hasRole(userRoles, ['CASHIER', 'OWNER']);
 
     default:
       return false;
@@ -92,6 +94,7 @@ export const getAccessibleFeatures = (userRoles: Role[]): string[] => {
   if (canRead(userRoles, 'receipts')) features.push('receipts');
   if (canRead(userRoles, 'shifts_approve')) features.push('shifts_approve');
 
+  if (canRead(userRoles, 'pos')) features.push('pos');
   return features;
 };
 

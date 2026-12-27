@@ -66,7 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Vận hành',
     items: [
       { name: 'Tổng quan', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] },
-      { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['CASHIER'] },
+      { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['CASHIER', 'OWNER'] },
       { name: 'Ca làm việc', href: '/shifts', icon: FileTextIcon, roles: ['OWNER', 'CASHIER'] },
       { name: 'Phê duyệt ca', href: '/shifts/pending', icon: ClipboardCheckIcon, roles: ['OWNER'], badgeKey: 'pendingShifts' },
       { name: 'Ngoại lệ QR', href: '/qr-exceptions', icon: AlertTriangleIcon, roles: ['OWNER'], badgeKey: 'qrExceptions' },

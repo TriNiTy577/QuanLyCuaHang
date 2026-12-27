@@ -47,7 +47,7 @@ export const ShiftsPage = () => {
               </Button>
             </Link>
           )}
-          {isCashier && (
+          {(isOwner || isCashier) && (
             <Button onClick={() => setOpenDialog(true)}>
               <PlayCircleIcon className="h-4 w-4 mr-2" />
               Mở ca mới
