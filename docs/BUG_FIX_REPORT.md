@@ -1,34 +1,21 @@
-# Báo cáo Lỗi & Chỉnh sửa sau Kiểm thử (TapHoa POS)
+# Báo cáo chỉnh sửa và kiểm thử lại ngày 27/12/2026
 
-> Nhánh thực hiện: `feat/cache-security-qa`
-> Cơ sở đối chiếu: Mã nguồn `QuanLyCuaHang` (main) và `DESIGN_SYSTEM.md`
+Bản đối chiếu là RAR do nhóm gửi. Tệp này ghi phần sửa bổ sung trong bản đề xuất. Bản báo cáo do nhóm lập nằm ở lich-su. Mã F thuộc 32 ca kiểm thử thành phần React với API mô phỏng. Không dùng kết quả F để chứng nhận PHP, MariaDB hoặc giao dịch ngân hàng.
 
-## 1. Tổng hợp các lỗi đã phát hiện và khắc phục
+| Điểm kiểm tra | Bản test | Bản đề xuất | Đối chiếu |
+|---|---|---|---|
+| Giữ tiền mặt sau đơn QR | Còn 50.000đ, F9 đơn sau gửi luôn số cũ | Xóa ô tiền khi hoàn tất và bắt đầu đơn mới | F27, F32 đạt |
+| Hủy QR thành công và đổi tiền mặt | Giữ được giỏ nháp | Giữ giỏ khi về DRAFT | F20–21 đạt cả hai |
+| QR chờ duyệt, hết hạn, hủy lỗi | Vẫn sửa được đơn cũ hoặc đóng mất hộp thoại | Dọn đơn đã kết thúc hoặc chuyển xử lý, lỗi hủy giữ hộp thoại và báo lỗi | F22–25 đạt |
+| Bấm F9 liên tiếp | Hai yêu cầu trong lúc chờ | Khóa thao tác tới khi xử lý xong | F26 đạt |
+| Tiêu điểm | Ô quét chưa sẵn sàng sau khi ca tải xong | Đặt tiêu điểm khi ca đã mở | F10 đạt |
+| Tồn kho | Trống tổng tồn, dùng ngưỡng 7 ngày | Cộng số lượng lô, truyền ngưỡng của nhóm | F30–31 đạt |
+| Cache FE | Hai truy vấn cùng 60 giây | Gán mặc định theo nhóm truy vấn 300, 60 và 15 giây | F29 đạt |
+| Màu giao diện | Thiếu 2 lớp CSS mà BUG-04 ghi đã sửa | Khai báo lại và bỏ biến màu trùng | Tailwind đã sinh đủ hai lớp |
+| Quyền POS | Tài liệu thiết kế mâu thuẫn với API | Giữ chính sách yêu cầu CASHIER và đồng bộ kiểm tra phía FE | F04 còn khác thiết kế |
+| SKU | Khi chặn giá âm đã mất kiểm tra tên, đơn vị và tồn tối thiểu | Khôi phục điều kiện và bổ sung kiểm thử PHP | Chờ PHP |
+| Cache BE | Ba route trùng và cờ đọc qua getenv | Một bộ route, dùng Env, BYPASS khi tắt, revalidate ngay | Chờ XAMPP |
+| Đo HTTP | Số liệu có thể gồm cả lỗi | Đếm HTTP, kiểm tra cấu trúc, báo lỗi và trả mã thoát | Chờ XAMPP |
+| Đường dẫn khi tải lại trang con | Tài nguyên tương đối trong dist | Build với gốc /taphoa/ | Chờ build và thử tải lại |
 
-| Mã lỗi | Mức độ | Phân hệ | File / Vị trí | Nguyên nhân gốc | Cách khắc phục | Trạng thái |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-01** | Cao | Backend / Catalog | `backend/src/catalog/SkuService.php` (dòng 130–136) | Điều kiện `if` lồng nhau kiểm tra `!is_int($price)` nên giá nguyên âm (vd `{"price": -1000}`) lọt qua kiểm tra, có thể ghi vào DB. | Chuẩn hóa kiểm tra `$isValidIntPrice && (int)$rawPrice >= 0`, trả `400 VALIDATION_ERROR`. | Đã sửa |
-| **BUG-02** | Trung bình | Backend / Catalog | `backend/src/catalog/CategoryService.php` (`update()`) | Hàm `update()` không kiểm tra trùng `LOWER(category_name)` như `create()`, dễ gây lỗi DB hoặc trùng tên nhóm hàng. | Bổ sung truy vấn kiểm tra trùng tên với `category_id <> ?`, trả `409 DUPLICATE_CATEGORY`. | Đã sửa |
-| **BUG-03** | Cao | Frontend / UI Core | `frontend/src/components/ui/Button.tsx` (dòng 14) | Destructure `className: _className` và bỏ không truyền vào `cn(...)`, làm mất toàn bộ class tùy biến (`w-full`, `h-12`, màu, margin) trên `<Button>`. | Truyền lại `className` ở cuối `cn(...)` và tách bảng `VARIANT_CLASSES` / `SIZE_CLASSES` đúng `DESIGN_SYSTEM.md`. | Đã sửa |
-| **BUG-04** | Trung bình | Frontend / UI | `frontend/tailwind.config.js` & 18 file `.tsx` | Dùng `border-border-color` (29 chỗ) và `surface-950` (4 chỗ) nhưng chưa khai báo trong `theme.extend.colors` của Tailwind. | Bổ sung `'border-color': '#E5E7EB'` và `surface.950: '#030712'` trong `tailwind.config.js`. | Đã sửa |
-| **BUG-05** | Cao | Frontend / POS | `frontend/src/pages/pos/POSScreenPage.tsx` | `onClose` của `QrPaymentModal` luôn gọi `setOrder(null)` kể cả khi chưa thanh toán xong, làm mất giỏ hàng nháp. | Bỏ `setOrder(null)` khỏi `onClose` (giữ ở `onPaid`). | Đã sửa |
-| **BUG-06** | Trung bình | Frontend / POS | `frontend/src/pages/pos/POSScreenPage.tsx` | Sau thanh toán chỉ invalidate `['shifts']` và `['inventory']`, bỏ sót `['skus']`, `['dashboard-summary']`, `['alerts']` gây hiển thị tồn cũ. | Gom vào hàm `invalidateAfterSale()` làm mới đủ 5 query key. | Đã sửa |
-| **BUG-07** | Thấp | Frontend / POS | `frontend/src/pages/pos/POSScreenPage.tsx` | Ô tìm SKU gửi API theo từng phím gõ (không debounce); `playBeep()` tạo mới `AudioContext` mỗi lần quét; phím tắt `F9` thiếu dependency. | Thêm debounce 180ms (không ảnh hưởng quét Enter), dùng singleton `sharedAudioCtx`, bọc `handleConfirmCashPayment` bằng `useCallback`. | Đã sửa |
-| **BUG-08** | Trung bình | Frontend / RBAC | `frontend/src/pages/auth/LoginForm.tsx` | `canAccessPath()` thiếu 6 route quản trị/kho (`/qr-exceptions`, `/reports`, `/audit-logs`, `/label-reprints`, `/stock-adjustments`, `/alerts`) và fallback `return true`; nút đăng nhập dùng `shadow-xs` (không hợp lệ ở Tailwind v3). | Bổ sung đủ route theo ma trận RBAC, đổi mặc định sang `false`, thay `<button>` thô bằng `<Button>`. | Đã sửa |
-| **SEC-01** | Cao | Backend / CORS | `backend/public/index.php` (dòng 48–56) | `str_starts_with($origin, 'http://localhost')` cho phép domain giả mạo kiểu `http://localhost.evil.com` kèm `Credentials: true`. | Đổi sang regex chặt `SecurityHelper::isAllowedLocalOrigin()` và thêm `Vary: Origin`. | Đã sửa |
-| **SEC-02** | Trung bình | Backend / Hardening | `backend/public/index.php`, `backend/src/common/` | Thiếu HTTP Security Headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) và thiếu Rate Limiter chống brute-force login. | Thêm `SecurityHelper::applyHeaders()` và `RateLimiter` (có cờ tắt `RATE_LIMIT_ENABLED=false` cho CI). | Đã sửa |
-| **SEC-03** | Cao | Frontend / Cache | `MainLayout.tsx` + `QueryProvider.tsx` | `handleLogout()` không xóa React Query cache (`staleTime` 5m, `gcTime` 30m), nguy cơ lộ dữ liệu ca trước trên máy POS dùng chung. | Gọi `queryClient.clear()` khi đăng xuất; phân tầng `CACHE_TIERS` (`STATIC` 5p / `STANDARD` 1p / `REALTIME` 15s). | Đã sửa |
-| **SEC-04** | Trung bình | Backend / CSV | `backend/src/report/AlertAndReportService.php` (`formatCsvWithBom`) | Xuất CSV bằng `fputcsv()` chưa lọc tiền tố công thức (`=`, `+`, `-`, `@`, `\t`, `\r`) — rủi ro CSV Formula Injection khi mở trên Excel. | Lọc chuỗi bằng `SecurityHelper::sanitizeCsvCell()` và làm sạch tên file tải về. | Đã sửa |
-
-## 2. Chưa sửa / Đề xuất thực hiện ở vòng sau
-- **Đồng bộ màu cứng còn lại:** 99 chỗ `gray-*`, 34 chỗ `amber-*`, 15 chỗ `green-*`, 9 chỗ `red-*`, 8 chỗ `blue-*` rải rác trong `BarcodeScanner.tsx`, `InventoryPage.tsx`, `CsvImportPage.tsx`, `CashPaymentModal.tsx`, `OrderHistorySidebar.tsx` (ưu tiên dọn `BarcodeScanner.tsx` và `InventoryPage.tsx`).
-- **Tạo `.htaccess` ở thư mục gốc XAMPP:** Chặn truy cập trực tiếp `.env`, `.sql`, `.md`, `.log` và cấu hình `Expires` cache cho static assets (`js`, `css`, `svg`, `png`).
-- **Bắt buộc cấu hình Secret ở môi trường thật:** Gỡ fallback mặc định trong `Jwt.php` và `SimulatedGatewayAdapter.php` khi `APP_ENV=production`, bật `APP_COOKIE_SECURE=true` trên HTTPS.
-
-## 3. Kiểm tra hồi quy sau khi sửa
-| Lệnh kiểm tra | Mục tiêu | Kết quả |
-| :--- | :--- | :--- |
-| `find backend database sample-data -name "*.php" -print0 \| xargs -0 -n1 php -l` | Kiểm tra cú pháp PHP 8.0 | `[Chờ điền]` |
-| `php backend/tests/run_tests.php` | Chạy bộ test AC + PoC-1 + AC15.1 | `[Chờ điền]` |
-| `cd frontend && npm test && npm run build` | Vitest + TypeScript + Vite build | `[Chờ điền]` |
-| `php backend/tests/perf_and_security_test.php ...` | Kiểm thử bảo mật, cache HIT/MISS, ETag 304 | `[Chờ điền]` |
+Hai lượt đều đạt 98/98 ca hàm qua node:test và expect của Vitest. Trong 32 ca bổ sung, bản test đạt 21, bản đề xuất đạt 31. Kịch bản, log và số liệu thô nằm trong qa. Giao diện chưa có đầy đủ bảng thao tác nhanh và danh mục thu gọn như mục 4.1 của tài liệu thiết kế.
