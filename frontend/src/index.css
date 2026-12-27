@@ -61,14 +61,49 @@ body {
 .till-cart th, .till-cart td { padding-inline: .5rem; height: 40px; }
 .till-cart td:first-child, .till-cart th:first-child { width: 2rem; }
 .till-workspace kbd { color: var(--text-muted); font: inherit; font-size: .75rem; }
-@media (min-width: 1024px) {
+/* Chừa phần thanh điều hướng và lề của main. Giỏ hàng nhận chiều cao còn lại. */
+@media screen and (min-width: 1024px) {
+  .till-page {
+    height: calc(100vh - 52px - 3rem);
+    height: calc(100dvh - 52px - 3rem);
+    min-height: 31rem;
+  }
   .till-workspace {
+    flex: 1 1 0%;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
     grid-template-columns: minmax(0, 7fr) minmax(260px, 3fr);
     gap: var(--space-4);
-    align-items: start;
+    align-items: stretch;
   }
-  .till-workspace > aside { grid-row: auto; }
-  .till-main { min-height: calc(100dvh - 9.5rem); }
+  .till-main, .till-cart { min-height: 0; }
+  .till-main > :not(.till-cart), .till-cart > :not(.till-cart-body) { flex-shrink: 0; }
+  .till-cart-body > div { height: 100%; overflow: auto; scrollbar-width: thin; }
+  .till-cart th { position: sticky; top: 0; z-index: 1; background: var(--color-gray-50); }
+  .till-picker-grid {
+    max-height: clamp(4rem, calc(100vh - 41rem), 9rem);
+    max-height: clamp(4rem, calc(100dvh - 41rem), 9rem);
+    scrollbar-width: thin;
+  }
+  #till-tools {
+    grid-row: auto; display: flex; flex-direction: column;
+    min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  }
+  #till-tools > :not(.till-categories) { flex-shrink: 0; }
+  .till-categories { display: flex; flex-direction: column; flex: 1; min-height: 7rem; }
+  .till-categories > div { max-height: none; min-height: 0; scrollbar-width: thin; }
+  .till-categories > div > button { min-height: 2.125rem; padding-block: .375rem; }
+}
+@media screen and (min-width: 1024px) and (max-height: 720px) {
+  .till-hints { display: none; }
+  .till-checkout { padding: .625rem; margin-top: .5rem; }
+  .till-picker { margin-bottom: .5rem; }
+  .till-cart th { height: 2rem; }
+  .till-cart > :first-child { padding-block: .375rem; }
+}
+@media screen and (min-width: 1024px) and (max-height: 600px) {
+  .till-page { min-height: 34rem; }
+  .till-checkout { position: sticky; bottom: 0; z-index: 2; }
 }
 @media (max-width: 639px) {
   .page-body .sheet-header .flex:has(input) { width: 100%; }

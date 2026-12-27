@@ -63,7 +63,7 @@ export function TillTools(props: Props) {
         </button>)}
       </Card>}
 
-      <Card className="px-3">
+      <Card className="till-categories px-3">
         <h2 className="py-3 text-sm font-semibold">Danh mục</h2>
         {categories.isError && <button className="mb-2 text-sm text-primary-700" onClick={() => void categories.refetch()}>Tải lại danh mục</button>}
         <div className="max-h-80 overflow-y-auto">

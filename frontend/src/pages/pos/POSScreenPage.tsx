@@ -442,7 +442,7 @@ export const POSScreenPage = () => {
   const parkCart = () => {
     if (busy || !canPark || !order) return;
     switchCart(null);
-    toast({ title: 'Đã treo giỏ ' + order.refCode, description: 'Mở Giỏ treo để bán tiếp. Hàng chưa được giữ trong kho.', variant: 'success' });
+    toast({ title: 'Đã treo giỏ ' + order.refCode, description: 'Giỏ treo chưa giữ hàng trong kho.', variant: 'success' });
   };
 
   const handleBarcodeInput = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -532,7 +532,7 @@ export const POSScreenPage = () => {
   ]);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="till-page flex flex-col h-full">
       {/* Header POS */}
       <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
@@ -675,7 +675,7 @@ export const POSScreenPage = () => {
                 </div>
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-0 flex-1 overflow-y-auto max-h-[42vh]">
+            <CardContent className="till-cart-body p-0 flex-1 min-h-0 overflow-y-auto max-h-[42vh] lg:max-h-none">
               <Table>
                 <TableHeader>
                   <TableRow className="bg-surface-50 border-b border-surface-200">
@@ -764,13 +764,14 @@ export const POSScreenPage = () => {
                 </TableBody>
               </Table>
             </CardContent>
-            <div className="flex flex-wrap justify-between gap-1 border-t border-surface-200 px-3 py-2 text-xs text-surface-500">
+            <div className="till-hints flex flex-wrap justify-between gap-1 border-t border-surface-200 px-3 py-2 text-xs text-surface-500">
               <span><kbd>F2</kbd> Tìm hàng · <kbd>Enter</kbd> Thêm vào giỏ</span>
-              <span>Ưu tiên xuất lô gần hết hạn khi thanh toán</span>
+              {isCartEmpty ? <span>Ưu tiên xuất lô gần hết hạn khi thanh toán</span>
+                : <span className="tabular-nums">Tạm tính {formatCurrency(order?.subtotal ?? totalAmount)}</span>}
             </div>
           </Card>
 
-          <Card className="mt-3 p-4 tabular-nums">
+          <Card className="till-checkout mt-3 p-4 tabular-nums">
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -894,6 +895,7 @@ export const POSScreenPage = () => {
 
       {/* Modal Thanh toán tiền mặt */}
       <CashPaymentModal
+        initialCash={cashGivenRaw}
         isOpen={isPaymentModalOpen}
         onClose={() => {
           setIsPaymentModalOpen(false);
