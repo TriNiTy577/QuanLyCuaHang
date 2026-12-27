@@ -28,6 +28,9 @@ const formatPaymentMethod = (method: PaymentMethod): string => {
 
 const formatOrderStatus = (status: OrderStatus): string => {
   switch (status) {
+    case 'DRAFT': return 'Giỏ nháp';
+    case 'AWAITING_QR': return 'Chờ chuyển khoản';
+    case 'PENDING_REVIEW': return 'Chờ đối chiếu';
     case 'OPEN': return 'Đang xử lý';
     case 'PAID': return 'Đã thanh toán';
     case 'CANCELLED': return 'Đã hủy';
@@ -39,6 +42,8 @@ const getOrderStatusBadgeVariant = (status: OrderStatus): 'success' | 'warning' 
   switch (status) {
     case 'PAID': return 'success';
     case 'CANCELLED': return 'danger';
+    case 'AWAITING_QR':
+    case 'PENDING_REVIEW':
     case 'OPEN': return 'warning';
     default: return 'outline';
   }
@@ -114,7 +119,7 @@ export const ShiftDetailPage = () => {
       if (updated.status === 'CLOSED') {
         setSuccessMsg('Đóng ca thành công! Chênh lệch quỹ trong ngưỡng cho phép.');
       } else {
-        setSuccessMsg('Đã đóng ca nhưng chênh lệch quỹ vượt ngưỡng 50,000đ, chuyển trạng thái Chờ duyệt.');
+        setSuccessMsg('Đã đóng ca nhưng chênh lệch quỹ vượt ngưỡng 50.000 ₫, chuyển trạng thái Chờ duyệt.');
       }
     } catch (err: any) {
       setPendingCountedCash(null);
@@ -298,7 +303,7 @@ export const ShiftDetailPage = () => {
                 {previewVariance !== null && (
                   <div className={`p-3 rounded-md text-sm ${Math.abs(previewVariance) <= threshold ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-800'}`}>
                     Chênh lệch tạm tính: <strong>{previewVariance > 0 ? `+${formatCurrency(previewVariance)}` : formatCurrency(previewVariance)}</strong>
-                    {Math.abs(previewVariance) <= threshold ? ' (Trong ngưỡng cho phép, ca sẽ đóng ngay)' : ' (Vượt ngưỡng, sẽ cần Owner duyệt)'}
+                    {Math.abs(previewVariance) <= threshold ? ' (Trong ngưỡng cho phép, ca sẽ đóng ngay)' : ' (Vượt ngưỡng, cần chủ cửa hàng duyệt)'}
                   </div>
                 )}
 

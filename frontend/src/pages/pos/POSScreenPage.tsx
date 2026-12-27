@@ -14,10 +14,8 @@ import {
   QrCodeIcon,
   BanknoteIcon,
   ShoppingCartIcon,
-  PrinterIcon,
   MinusIcon,
   PlusIcon,
-  XIcon,
   Trash2Icon,
   ClockIcon,
   Volume2Icon,
@@ -27,6 +25,9 @@ import { formatCurrency, formatDateTime } from '@/utils/format';
 import { useAuthStore } from '@/stores/authStore';
 import { CashPaymentModal } from '@/components/pos/CashPaymentModal';
 import { QrPaymentModal } from '@/components/pos/QrPaymentModal';
+import { QuickProducts } from '@/components/pos/QuickProducts';
+import { DraftsDialog } from '@/components/pos/DraftsDialog';
+import { TillTools, type ProductGroup, type SoldProduct } from '@/components/pos/TillTools';
 import { BarcodeScanner } from '@/components/pos/BarcodeScanner';
 import { OpenShiftDialog } from '@/components/features/shifts/OpenShiftDialog';
 import { useCurrentShift } from '@/api/shifts';
@@ -114,6 +115,20 @@ export const POSScreenPage = () => {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [group, setGroup] = useState<ProductGroup | null>(null);
+  const [sold, setSold] = useState<SoldProduct[]>([]);
+  const recordSale = useCallback((items: OrderItem[]) => {
+    setSold(previous => {
+      const bySku = new Map(previous.map(row => [row.id, row]));
+      for (const item of items) {
+        const prior = bySku.get(item.skuId)?.units ?? 0;
+        bySku.set(item.skuId, { id: item.skuId, name: item.skuName, units: prior + item.quantity });
+      }
+      return [...bySku.values()].sort((a, b) => b.units - a.units);
+    });
+  }, []);
   const [soundOn, setSoundOn] = useState(true);
 
   const user = useAuthStore((state) => state.user);
@@ -179,6 +194,17 @@ export const POSScreenPage = () => {
     if (shiftId && !openShiftModal) barcodeInputRef.current?.focus();
   }, [shiftId, openShiftModal]);
 
+  useEffect(() => {
+    if (!shiftLoading) {
+      setSold([]);
+      setLastReceipt(null);
+      setGroup(null);
+      setDraftsOpen(false);
+      setOrder(null);
+      setCashGivenRaw('');
+    }
+  }, [shiftId, shiftLoading]);
+
   const paymentBusy = useRef(false);
   const invalidateAfterSale = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['shifts'] });
@@ -188,6 +214,8 @@ export const POSScreenPage = () => {
     queryClient.invalidateQueries({ queryKey: ['alerts'] });
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     queryClient.invalidateQueries({ queryKey: ['shift-orders'] });
+    queryClient.invalidateQueries({ queryKey: ['report-revenue'] });
+    queryClient.invalidateQueries({ queryKey: ['report-qr'] });
   }, [queryClient]);
 
   const ensureDraftOrder = useCallback(async (): Promise<number | null> => {
@@ -330,6 +358,7 @@ export const POSScreenPage = () => {
       try {
         const paid = await payCashMutation.mutateAsync({ orderId: order.id, data: { cash_given: cashGiven } });
         if (soundOn) playBeep('ok');
+        recordSale(snapshotItems);
         setLastReceipt({
           refCode: paid.refCode,
           total: paid.total,
@@ -345,7 +374,7 @@ export const POSScreenPage = () => {
         invalidateAfterSale();
         toast({
           title: 'Thanh toán tiền mặt thành công',
-          description: `Đơn ${paid.refCode} · Tiền thối: ${formatCurrency(Math.max(0, cashGiven - paid.total))}`,
+          description: `Đơn ${paid.refCode} · Tiền thừa: ${formatCurrency(Math.max(0, cashGiven - paid.total))}`,
           variant: 'success',
         });
         focusBarcode();
@@ -360,7 +389,7 @@ export const POSScreenPage = () => {
         paymentBusy.current = false;
       }
     },
-    [order, qrModalData, totalAmount, orderItems, payCashMutation, soundOn, invalidateAfterSale, toast, focusBarcode]
+    [order, recordSale, qrModalData, totalAmount, orderItems, payCashMutation, soundOn, invalidateAfterSale, toast, focusBarcode]
   );
 
   const handleStartQrPayment = async () => {
@@ -394,9 +423,32 @@ export const POSScreenPage = () => {
   const isCartEmpty = orderItems.length === 0;
   const quickAmounts = useMemo(() => getSmartCashSuggestions(totalAmount), [totalAmount]);
 
+  const busy = createOrderMutation.isPending || addItemMutation.isPending || updateItemMutation.isPending
+    || deleteItemMutation.isPending || cancelOrderMutation.isPending || payCashMutation.isPending || createQrMutation.isPending;
+  const canPark = !isCartEmpty && order?.status === 'DRAFT' && order.shiftId === shiftId && totalAmount > 0;
+
+  const switchCart = (next: Order | null) => {
+    setOrder(next);
+    setCashGivenRaw('');
+    setSearchQuery('');
+    setDebouncedQuery('');
+    setIsDropdownOpen(false);
+    setDraftsOpen(false);
+    setToolsOpen(false);
+    setGroup(null);
+    queryClient.setQueryData(['orders', 'current'], next);
+    focusBarcode();
+  };
+  const parkCart = () => {
+    if (busy || !canPark || !order) return;
+    switchCart(null);
+    toast({ title: 'Đã treo giỏ ' + order.refCode, description: 'Mở Giỏ treo để bán tiếp. Hàng chưa được giữ trong kho.', variant: 'success' });
+  };
+
   const handleBarcodeInput = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (busy || draftsOpen) return;
       const code = searchQuery.trim();
       if (
         isDropdownOpen &&
@@ -437,7 +489,7 @@ export const POSScreenPage = () => {
   // Phím tắt POS chuẩn: F2 focus ô quét, F9 thanh toán tiền mặt, Esc hủy/đóng
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (paymentBusy.current || isScannerOpen || isPaymentModalOpen || isCancelConfirmOpen || !!qrModalData || openShiftModal) return;
+      if (!currentShift || busy || draftsOpen || paymentBusy.current || isScannerOpen || isPaymentModalOpen || isCancelConfirmOpen || !!qrModalData || openShiftModal) return;
 
       if (e.key === 'F2') {
         e.preventDefault();
@@ -455,6 +507,9 @@ export const POSScreenPage = () => {
         e.preventDefault();
         if (isDropdownOpen) {
           setIsDropdownOpen(false);
+        } else if (group || toolsOpen) {
+          setGroup(null);
+          setToolsOpen(false);
         } else if (!isCartEmpty) {
           setIsCancelConfirmOpen(true);
         }
@@ -463,6 +518,7 @@ export const POSScreenPage = () => {
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [
+    currentShift, busy, draftsOpen, group, toolsOpen,
     isCartEmpty,
     isCashEnough,
     cashGivenNumeric,
@@ -480,7 +536,7 @@ export const POSScreenPage = () => {
       {/* Header POS */}
       <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-lg font-bold tracking-tight text-surface-900">Bán hàng (POS)</h1>
+          <h1 className="text-lg font-bold tracking-tight text-surface-900">Quầy bán hàng</h1>
           {currentShift ? (
             <Badge className="bg-success-50 text-success-700 border border-success-200 text-xs font-medium px-2.5 py-0.5">
               <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-success-600" />
@@ -495,9 +551,10 @@ export const POSScreenPage = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-surface-500 hidden sm:inline mr-1">
-            Thu ngân: <strong className="text-surface-800">{cashierName}</strong>
-          </span>
+          <Button type="button" size="sm" variant="outline" className="lg:hidden" aria-controls="till-tools"
+            aria-expanded={toolsOpen} onClick={() => setToolsOpen(v => !v)}>
+            {toolsOpen ? 'Ẩn thao tác' : 'Thao tác nhanh'}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -524,19 +581,20 @@ export const POSScreenPage = () => {
       </div>
 
       {/* Layout 2 cột */}
-      <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="no-print till-workspace">
         {/* Cột trái (70%): Quét mã + Giỏ hàng */}
-        <div className="lg:col-span-8 flex flex-col min-w-0">
+        <div className="till-main min-w-0 flex flex-col">
           <div className="mb-3 relative" ref={searchContainerRef}>
             <div className="flex items-center gap-2">
-              <div className="flex-1 relative">
+              <div className="min-w-0 flex-1 relative">
                 <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-surface-400" />
                 <Input
                   id="barcodeInput"
+                  aria-label="Quét mã vạch hoặc tìm sản phẩm"
                   ref={barcodeInputRef}
                   disabled={!currentShift}
                   placeholder="Quét mã vạch hoặc tìm tên sản phẩm..."
-                  className="pl-9 pr-10 h-11 text-sm bg-white border-surface-300"
+                  className="pl-9 pr-10 h-12 text-sm bg-white border-surface-300"
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
@@ -554,9 +612,9 @@ export const POSScreenPage = () => {
               <Button
                 type="button"
                 variant="outline"
-                disabled={!currentShift}
+                disabled={!currentShift || busy}
                 onClick={() => setIsScannerOpen(true)}
-                className="shrink-0 h-11 px-3.5 bg-white"
+                className="shrink-0 h-12 px-3 bg-white"
               >
                 <BarcodeIcon className="h-4 w-4 mr-1.5" />
                 <span>Camera</span>
@@ -574,7 +632,7 @@ export const POSScreenPage = () => {
                     )}
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      addSkuIdToOrder(sku.id);
+                      if (!busy) void addSkuIdToOrder(sku.id);
                     }}
                     onMouseEnter={() => setHighlightedIndex(idx)}
                   >
@@ -598,7 +656,10 @@ export const POSScreenPage = () => {
             )}
           </div>
 
-          <Card className="flex flex-col flex-1 min-h-[460px] border-surface-200 shadow-card">
+          {group && shiftId && <QuickProducts key={group.id ?? 'all'} group={group} busy={busy}
+            onPick={id => void addSkuIdToOrder(id)} onDismiss={() => { setGroup(null); focusBarcode(); }} />}
+
+          <Card className="till-cart flex flex-col flex-1 min-w-0">
             <CardHeader className="py-2.5 px-4 border-b border-surface-200">
               <CardTitle className="flex items-center justify-between text-sm font-semibold text-surface-900">
                 <span className="flex items-center gap-2">
@@ -614,13 +675,13 @@ export const POSScreenPage = () => {
                 </div>
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-0 flex-1 overflow-y-auto">
+            <CardContent className="p-0 flex-1 overflow-y-auto max-h-[42vh]">
               <Table>
                 <TableHeader>
                   <TableRow className="bg-surface-50 border-b border-surface-200">
                     <TableHead className="w-11 text-center text-xs">#</TableHead>
                     <TableHead className="text-xs">Sản phẩm</TableHead>
-                    <TableHead className="text-right w-32 text-xs">SL</TableHead>
+                    <TableHead className="text-right w-28 text-xs">Số lượng</TableHead>
                     <TableHead className="text-right w-28 text-xs">Đơn giá</TableHead>
                     <TableHead className="text-right w-32 text-xs">Thành tiền</TableHead>
                     <TableHead className="w-11 text-center text-xs" />
@@ -629,27 +690,27 @@ export const POSScreenPage = () => {
                 <TableBody>
                   {orderItems.length === 0 ? (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={6} className="text-center text-surface-500 py-20">
+                      <TableCell colSpan={6} className="text-center text-surface-500 py-5">
                         <div className="flex flex-col items-center gap-1.5">
-                          <ShoppingCartIcon className="h-10 w-10 text-surface-300" />
+                          <ShoppingCartIcon className="h-6 w-6 text-surface-400" />
                           <span className="text-sm font-medium text-surface-700">Chưa có sản phẩm trong đơn</span>
-                          <p className="text-xs text-surface-400">Quét mã vạch hoặc nhấn F2 để tìm theo tên</p>
+                          <p className="text-xs text-surface-500">Quét mã vạch, tìm theo tên hoặc chọn từ danh mục.</p>
                         </div>
                       </TableCell>
                     </TableRow>
                   ) : (
                     orderItems.map((item: OrderItem, index: number) => (
                       <TableRow key={item.id} className="h-10 hover:bg-surface-50/80 border-b border-surface-100">
-                        <TableCell className="py-2 text-center text-xs text-surface-500 tabular-nums">
+                        <TableCell className="py-1 text-center text-xs text-surface-500 tabular-nums">
                           {index + 1}
                         </TableCell>
-                        <TableCell className="py-2 text-sm">
+                        <TableCell className="py-1 text-sm">
                           <div className="font-medium text-surface-900 leading-snug">{item.skuName}</div>
                           {item.barcode && (
-                            <div className="text-[11px] text-surface-400 font-mono">{item.barcode}</div>
+                            <div className="text-[11px] text-surface-500 font-mono">{item.barcode}</div>
                           )}
                         </TableCell>
-                        <TableCell className="py-2 text-right">
+                        <TableCell className="py-1 text-right">
                           <div className="inline-flex items-center rounded-md border border-surface-200 bg-white">
                             <Button
                               type="button"
@@ -657,7 +718,7 @@ export const POSScreenPage = () => {
                               size="icon"
                               className="h-7 w-7 rounded-none rounded-l-md p-0"
                               onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                              disabled={updateItemMutation.isPending}
+                              disabled={busy}
                               aria-label="Giảm số lượng"
                             >
                               <MinusIcon className="h-3.5 w-3.5" />
@@ -671,28 +732,28 @@ export const POSScreenPage = () => {
                               size="icon"
                               className="h-7 w-7 rounded-none rounded-r-md p-0"
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                              disabled={updateItemMutation.isPending}
+                              disabled={busy}
                               aria-label="Tăng số lượng"
                             >
                               <PlusIcon className="h-3.5 w-3.5" />
                             </Button>
                           </div>
                         </TableCell>
-                        <TableCell className="py-2 text-right text-sm tabular-nums text-surface-600">
+                        <TableCell className="whitespace-nowrap py-1 text-right text-sm tabular-nums text-surface-600">
                           {formatCurrency(item.price)}
                         </TableCell>
-                        <TableCell className="py-2 text-right text-sm font-semibold tabular-nums text-surface-900">
+                        <TableCell className="whitespace-nowrap py-1 text-right text-sm font-semibold tabular-nums text-surface-900">
                           {formatCurrency(item.lineTotal)}
                         </TableCell>
-                        <TableCell className="py-2 text-center">
+                        <TableCell className="py-1 text-center">
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             className="text-surface-400 hover:text-danger-600 hover:bg-danger-50 h-7 w-7"
                             onClick={() => handleDeleteItem(item.id)}
-                            disabled={deleteItemMutation.isPending}
-                            aria-label="Xóa món"
+                            disabled={busy}
+                            aria-label="Xóa sản phẩm"
                           >
                             <Trash2Icon className="h-3.5 w-3.5" />
                           </Button>
@@ -703,158 +764,75 @@ export const POSScreenPage = () => {
                 </TableBody>
               </Table>
             </CardContent>
-            <div className="px-4 py-2 border-t border-surface-200 bg-surface-50/70 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-surface-500">
-              <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-surface-200 font-mono text-surface-700">F2</kbd> Quét / Tìm hàng</span>
-              <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-surface-200 font-mono text-surface-700">Enter</kbd> Thêm món</span>
-              <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-surface-200 font-mono text-surface-700">F9</kbd> Thu tiền mặt</span>
-              <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-surface-200 font-mono text-surface-700">Esc</kbd> Hủy đơn</span>
+            <div className="flex flex-wrap justify-between gap-1 border-t border-surface-200 px-3 py-2 text-xs text-surface-500">
+              <span><kbd>F2</kbd> Tìm hàng · <kbd>Enter</kbd> Thêm vào giỏ</span>
+              <span>Ưu tiên xuất lô gần hết hạn khi thanh toán</span>
+            </div>
+          </Card>
+
+          <Card className="mt-3 p-4 tabular-nums">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="posCashGiven" className="text-sm font-medium">Tiền khách đưa</label>
+                  <div className="relative min-w-0 flex-1">
+                    <Input id="posCashGiven" type="text" inputMode="numeric" disabled={isCartEmpty || busy}
+                      placeholder="0" value={formatNumberWithSeparator(cashGivenRaw)}
+                      onChange={e => setCashGivenRaw(e.target.value.replace(/[^\d]/g, '').slice(0, 15))}
+                      onFocus={e => e.target.select()} className="min-w-24 pr-7 text-right text-base font-semibold" />
+                    <span className="pointer-events-none absolute right-3 top-2 text-surface-500">₫</span>
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button size="sm" variant="outline" disabled={isCartEmpty || busy} className="px-2"
+                    onClick={() => setCashGivenRaw(String(totalAmount))}>Đưa vừa đủ</Button>
+                  {quickAmounts.map(amount => (
+                    <Button key={amount} type="button" size="sm" className="px-2"
+                      variant={cashGivenNumeric === amount ? 'default' : 'outline'} disabled={isCartEmpty || busy}
+                      onClick={() => setCashGivenRaw(String(amount))}>
+                      {amount % 1000 ? formatCurrency(amount) : (amount / 1000).toLocaleString('vi-VN') + 'k'}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col justify-center gap-2 border-surface-200 sm:border-l sm:pl-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-1">
+                  <span className="text-sm font-medium">Khách cần trả</span>
+                  <strong className="text-2xl tracking-tight">{formatCurrency(totalAmount)}</strong>
+                </div>
+                <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-1 text-sm">
+                  {isCashEntered && !isCashEnough ? <>
+                    <span className="text-danger-700">Còn thiếu</span>
+                    <strong className="text-base text-danger-700">{formatCurrency(totalAmount - cashGivenNumeric)}</strong>
+                  </> : <>
+                    <span>Tiền thừa trả khách</span>
+                    <strong className="text-lg text-success-700">{formatCurrency(changeAmount)}</strong>
+                  </>}
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Button size="lg" className="px-2 text-sm" disabled={isCartEmpty || busy || !currentShift || (isCashEntered && !isCashEnough)}
+                onClick={() => { if (isCashEnough) void handleConfirmCashPayment(cashGivenNumeric); else setIsPaymentModalOpen(true); }}>
+                <BanknoteIcon size={18} />{payCashMutation.isPending ? 'Đang xử lý…' : 'Thu tiền mặt (F9)'}
+              </Button>
+              <Button size="lg" variant="outline" className="px-2 text-sm text-primary-700"
+                disabled={isCartEmpty || busy || !currentShift} onClick={handleStartQrPayment}>
+                <QrCodeIcon size={18} />{createQrMutation.isPending ? 'Đang tạo mã QR…' : 'Thanh toán QR'}
+              </Button>
             </div>
           </Card>
         </div>
-
-        {/* Cột phải (30%): Thanh toán Tiền mặt & QR */}
-        <div className="lg:col-span-4 flex flex-col">
-          <Card className="flex flex-col flex-1 border-surface-200 shadow-card">
-            <CardHeader className="py-2.5 px-4 border-b border-surface-200">
-              <CardTitle className="text-sm font-semibold text-surface-900">Thanh toán</CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-3.5 flex-1 flex flex-col justify-between">
-              <div className="space-y-3">
-                {/* Tổng tiền tương phản cao */}
-                <div className="rounded-lg bg-surface-900 text-white px-4 py-3 flex items-center justify-between">
-                  <div>
-                    <span className="block text-xs text-surface-300">Khách cần trả</span>
-                    <span className="text-[11px] text-surface-400 tabular-nums">{totalQty} sản phẩm</span>
-                  </div>
-                  <span className="text-2xl font-bold tracking-tight tabular-nums">
-                    {formatCurrency(totalAmount)}
-                  </span>
-                </div>
-
-                {/* Khu vực nhập tiền mặt */}
-                <div className="space-y-2.5 p-3 bg-surface-50 rounded-lg border border-surface-200">
-                  <div className="space-y-1">
-                    <label htmlFor="posCashGiven" className="text-xs font-medium text-surface-700">
-                      Tiền khách đưa
-                    </label>
-                    <div className="relative">
-                      <Input
-                        id="posCashGiven"
-                        type="text"
-                        inputMode="numeric"
-                        disabled={isCartEmpty}
-                        placeholder="0"
-                        value={formatNumberWithSeparator(cashGivenRaw)}
-                        onChange={(e) => setCashGivenRaw(e.target.value.replace(/[^\d]/g, ''))}
-                        onFocus={(e) => e.target.select()}
-                        className="h-10 text-right text-base font-semibold tabular-nums pr-8 bg-white border-surface-300"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-surface-400">
-                        đ
-                      </span>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant={cashGivenNumeric === totalAmount && totalAmount > 0 ? 'default' : 'outline'}
-                    disabled={isCartEmpty}
-                    className="w-full h-9 text-xs font-semibold tabular-nums bg-white"
-                    onClick={() => setCashGivenRaw(totalAmount.toString())}
-                  >
-                    Đưa vừa đủ ({formatCurrency(totalAmount)})
-                  </Button>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {quickAmounts.map((amt) => (
-                      <Button
-                        key={amt}
-                        type="button"
-                        disabled={isCartEmpty}
-                        variant={cashGivenNumeric === amt ? 'default' : 'outline'}
-                        size="sm"
-                        className={cn(
-                          'h-8 text-xs font-medium tabular-nums',
-                          cashGivenNumeric !== amt && 'bg-white text-surface-700'
-                        )}
-                        onClick={() => setCashGivenRaw(amt.toString())}
-                      >
-                        {(amt / 1000).toLocaleString('vi-VN')}k
-                      </Button>
-                    ))}
-                  </div>
-
-                  <div className="pt-2 border-t border-surface-200 flex items-center justify-between tabular-nums">
-                    <span className="text-xs font-medium text-surface-600">Tiền thừa trả khách</span>
-                    {isCashEntered && cashGivenNumeric < totalAmount ? (
-                      <span className="text-xs font-semibold text-danger-600">
-                        Thiếu {formatCurrency(totalAmount - cashGivenNumeric)}
-                      </span>
-                    ) : (
-                      <span className="text-lg font-bold text-success-700">
-                        {formatCurrency(changeAmount)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-3 border-t border-surface-200">
-                <Button
-                  type="button"
-                  size="lg"
-                  className="w-full h-12 text-sm font-bold"
-                  onClick={() => {
-                    if (isCashEnough) {
-                      void handleConfirmCashPayment(cashGivenNumeric);
-                    } else {
-                      setIsPaymentModalOpen(true);
-                    }
-                  }}
-                  disabled={isCartEmpty || payCashMutation.isPending || createQrMutation.isPending || (isCashEntered && cashGivenNumeric < totalAmount)}
-                >
-                  <BanknoteIcon className="h-5 w-5 mr-2" />
-                  {payCashMutation.isPending ? 'Đang xử lý...' : 'Thu tiền mặt (F9)'}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full h-10 text-sm font-semibold border-primary-300 text-primary-700 hover:bg-primary-50"
-                  disabled={isCartEmpty || createQrMutation.isPending || payCashMutation.isPending}
-                  onClick={handleStartQrPayment}
-                >
-                  <QrCodeIcon className="h-4 w-4 mr-2" />
-                  {createQrMutation.isPending ? 'Đang tạo mã QR...' : 'Thanh toán QR (giữ tồn 5 phút)'}
-                </Button>
-
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!lastReceipt}
-                    onClick={() => window.print()}
-                    className="w-full h-9 text-xs"
-                  >
-                    <PrinterIcon className="h-3.5 w-3.5 mr-1.5" />
-                    In lại hóa đơn
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full h-9 text-xs text-danger-600 border-danger-200 hover:bg-danger-50"
-                    onClick={() => setIsCancelConfirmOpen(true)}
-                    disabled={isCartEmpty || cancelOrderMutation.isPending}
-                  >
-                    <XIcon className="h-3.5 w-3.5 mr-1" />
-                    Hủy đơn (Esc)
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <TillTools enabled={!!shiftId} busy={busy} empty={isCartEmpty} canPark={canPark} canPrint={!!lastReceipt}
+          mobileOpen={toolsOpen} group={group} sold={sold.slice(0, 3)}
+          onGroup={next => { setGroup(next); setToolsOpen(false); setIsDropdownOpen(false); }}
+          onAdd={id => { setToolsOpen(false); void addSkuIdToOrder(id); }}
+          onSearch={() => { setToolsOpen(false); focusBarcode(); }}
+          onCancel={() => setIsCancelConfirmOpen(true)} onPark={parkCart} onDrafts={() => setDraftsOpen(true)} />
       </div>
+
+      {draftsOpen && shiftId && <DraftsDialog key={shiftId} shiftId={shiftId}
+        onClose={() => { setDraftsOpen(false); focusBarcode(); }} onResume={switchCart} />}
 
       {/* Khu vực in hóa đơn (@media print) */}
       {lastReceipt && (
@@ -941,6 +919,7 @@ export const POSScreenPage = () => {
         }}
         onPaid={(paid) => {
           if (soundOn) playBeep('ok');
+          recordSale(orderItems);
           setLastReceipt({
             refCode: paid.ref_code,
             total: paid.total_amount,

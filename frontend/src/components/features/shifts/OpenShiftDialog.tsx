@@ -37,6 +37,7 @@ export const OpenShiftDialog = ({ open, onOpenChange }: OpenShiftDialogProps) =>
 
   const {
     register,
+    setValue,
     handleSubmit,
     formState: { errors, isSubmitting },
     reset,
@@ -89,9 +90,14 @@ export const OpenShiftDialog = ({ open, onOpenChange }: OpenShiftDialogProps) =>
             {errors.openingCash && (
               <p className="text-sm text-danger-600">{errors.openingCash.message}</p>
             )}
-            <p className="text-xs text-surface-500">
-              Gợi ý nhanh: {formatCurrency(1000000)}, {formatCurrency(2000000)}
-            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {[500000, 1000000, 2000000].map(amount => (
+                <Button key={amount} type="button" size="sm" variant="outline" className="px-1"
+                  onClick={() => setValue('openingCash', amount, { shouldValidate: true, shouldDirty: true })}>
+                  {formatCurrency(amount)}
+                </Button>
+              ))}
+            </div>
           </div>
 
           <div className="flex gap-2 pt-2">

@@ -119,10 +119,10 @@ export const QrPaymentModal = ({
 
   return (
     <Dialog open={!!qrData} onOpenChange={(open) => { if (!open && orderStatus !== 'AWAITING_QR') onClose(false); }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" hideClose={orderStatus === 'AWAITING_QR'}>
         <DialogHeader className="text-center">
           <DialogTitle className="text-base font-semibold text-surface-600">
-            Đơn #{qrData.ref_code} · Thanh toán QR động
+            Thanh toán QR · {qrData.ref_code}
           </DialogTitle>
         </DialogHeader>
 
@@ -184,20 +184,20 @@ export const QrPaymentModal = ({
           </div>
         ) : (
           <div className="space-y-4 text-center">
-            <p className="text-3xl font-extrabold text-primary-600 tabular-nums">
+            <p className="text-3xl font-bold text-primary-600 tabular-nums">
               {formatCurrency(qrData.amount)}
             </p>
 
             <div className="mx-auto inline-flex flex-col items-center rounded-xl border border-surface-200 bg-white p-3 shadow-sm">
               {isExpired ? <strong>Không tiếp tục quét mã này</strong> : qrImgUrl ? (
-                <img src={qrImgUrl} alt="Mã QR thanh toán động" className="h-56 w-56" />
+                <img src={qrImgUrl} alt="Mã QR thanh toán động" className="h-auto w-52 max-w-full aspect-square" />
               ) : (
-                <div className="flex h-56 w-56 items-center justify-center bg-surface-100 text-xs text-surface-500">
+                <div className="flex h-auto w-52 max-w-full aspect-square items-center justify-center bg-surface-100 text-xs text-surface-500">
                   Đang tạo mã QR...
                 </div>
               )}
               <span className="mt-1 font-mono text-xs text-surface-500">
-                Nội dung CK: <strong>{qrData.ref_code}</strong>
+                Nội dung chuyển khoản · <strong>{qrData.ref_code}</strong>
               </span>
             </div>
 
@@ -206,7 +206,7 @@ export const QrPaymentModal = ({
             </div>
 
             <div className="rounded-lg border border-amber-200 bg-warning-50 px-3 py-2 text-xs font-medium text-warning-700">
-              {isExpired ? 'Đã hết thời gian hiển thị mã. Vui lòng chờ xác nhận.' : 'Đang chờ tiền về… tồn kho đang tạm giữ trong 5 phút'}
+              {isExpired ? 'Đã hết thời gian hiển thị mã. Vui lòng chờ xác nhận.' : 'Đang chờ chuyển khoản. Hàng được giữ trong 5 phút.'}
             </div>
 
             {isExpired && <p role="status">Đang xác nhận trạng thái cuối với máy chủ…</p>}
@@ -239,7 +239,7 @@ export const QrPaymentModal = ({
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
               >
                 <ExternalLinkIcon className="h-3.5 w-3.5" />
-                Mở Giả lập Ngân hàng (gửi Webhook demo)
+                Mô phỏng chuyển khoản để thử nghiệm
               </a>
             </div>
           </div>

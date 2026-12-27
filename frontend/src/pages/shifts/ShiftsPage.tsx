@@ -36,7 +36,7 @@ export const ShiftsPage = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Quản lý ca làm việc</h1>
-          <p className="text-surface-500">Danh sách ca thu ngân & đối soát quỹ</p>
+          <p className="text-surface-500">Theo dõi giờ mở, đóng ca và đối chiếu tiền trong két.</p>
         </div>
         <div className="flex items-center gap-2">
           {isOwner && (
@@ -96,7 +96,7 @@ export const ShiftsPage = () => {
                 <TableHead className="text-right">Doanh thu TM</TableHead>
                 <TableHead className="text-right">Thực thu két</TableHead>
                 <TableHead>Chênh lệch</TableHead>
-                <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-center">Trạng thái</TableHead>
                 <TableHead className="text-right">Thao tác</TableHead>
               </TableRow>
             </TableHeader>
@@ -136,7 +136,7 @@ export const ShiftsPage = () => {
                         '—'
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="text-center">
                       {shift.status === 'OPEN' && <Badge variant="warning" className="whitespace-nowrap">Đang mở</Badge>}
                       {shift.status === 'CLOSED' && <Badge variant="success" className="whitespace-nowrap">Đã đóng</Badge>}
                       {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt</Badge>}
