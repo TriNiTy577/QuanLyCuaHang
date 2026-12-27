@@ -1,4 +1,4 @@
-import { ChevronRightIcon, PauseIcon, PrinterIcon, SearchIcon, ShoppingBasketIcon, XIcon } from 'lucide-react';
+import { ChevronRightIcon, PauseIcon, PrinterIcon, TagIcon, SearchIcon, ShoppingBasketIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useCategories } from '@/api/categories';
@@ -10,6 +10,7 @@ interface Props {
   busy: boolean;
   empty: boolean;
   canPark: boolean;
+  onDiscount: () => void;
   canPrint: boolean;
   mobileOpen: boolean;
   group: ProductGroup | null;
@@ -48,7 +49,10 @@ export function TillTools(props: Props) {
           <Button variant="outline" className="px-1 text-xs text-danger-700" onClick={props.onCancel} disabled={locked || props.empty}>
             <XIcon size={15} /> Hủy đơn <kbd>Esc</kbd>
           </Button>
-          <Button variant="ghost" className="col-span-2 text-xs" size="sm" disabled={!props.canPrint} onClick={() => window.print()}>
+          <Button variant="outline" className="px-1 text-xs" size="sm" disabled={locked || !props.canPark} onClick={props.onDiscount}>
+            <TagIcon size={15} /> Giảm giá
+          </Button>
+          <Button variant="ghost" className="px-1 text-xs" size="sm" disabled={!props.canPrint} onClick={() => window.print()}>
             <PrinterIcon size={15} /> In lại hóa đơn
           </Button>
         </div>

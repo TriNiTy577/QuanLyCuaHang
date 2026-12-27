@@ -254,15 +254,17 @@ export interface OrderItem {
   price: number; // unit price at time of sale
   quantity: number;
   lineTotal: number;
-  batchId: number; // FEFO batch used
+  batchId: number; // First lot, if any
+  batches?: { batch_id: number; quantity: number; expiry_date: string | null }[];
 }
 
 export interface Payment {
   id: number;
   method: PaymentMethod;
-  amount: number; // cash_given for CASH
+  amount: number;
+  cashGiven?: number;
   changeAmount?: number; // for CASH
-  status: 'SUCCESS';
+  status: 'SUCCESS' | 'PENDING' | 'CANCELLED' | 'FAILED' | 'EXPIRED';
   createdAt: string;
 }
 
@@ -275,6 +277,8 @@ export interface Order {
   items: OrderItem[];
   payments: Payment[];
   subtotal: number;
+  cashierName?: string;
+  discount?: number;
   total: number;
   createdAt: string;
   paidAt?: string;
@@ -292,6 +296,7 @@ export interface UpdateOrderItemRequest {
 
 export interface CashPaymentRequest {
   cash_given: number;
+  expected_total?: number;
 }
 
 // ============================================================================

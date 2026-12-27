@@ -418,6 +418,7 @@ export const transformBackendShift = (backend: BackendShift): Shift => ({
 // - payment: { payment_id, method, amount, status, cash_given, change_amount, paid_at } (single object, NOT array)
 
 interface BackendOrderItem {
+  batches?: OrderItem['batches'];
   order_item_id: number;
   sku_id: number;
   sku_name: string;
@@ -434,7 +435,7 @@ interface BackendPayment {
   payment_id: number;
   method: 'CASH' | 'QR';
   amount: number;
-  status: 'SUCCESS';
+  status: Payment['status'];
   cash_given: number | null;
   change_amount: number | null;
   paid_at: string;
@@ -475,6 +476,8 @@ export const transformBackendOrder = (backend: any): Order => {
     items,
     payments,
     subtotal,
+    cashierName: data.cashier_name,
+    discount: data.discount_amount ?? 0,
     total,
     createdAt: data.created_at ?? '',
     paidAt: data.paid_at ?? undefined,
@@ -493,13 +496,15 @@ export const transformBackendOrderItem = (backend: BackendOrderItem): OrderItem 
   price: typeof backend.unit_price === 'number' ? backend.unit_price : (backend.quantity > 0 ? backend.line_total / backend.quantity : 0),
   quantity: backend.quantity,
   lineTotal: backend.line_total,
-  batchId: 0, // Not returned by backend in getOrder, but FEFO handled server-side
+  batchId: backend.batches?.[0]?.batch_id ?? 0,
+  batches: backend.batches,
 });
 
 export const transformBackendPayment = (backend: BackendPayment): Payment => ({
   id: backend.payment_id,
   method: backend.method,
   amount: backend.amount,
+  cashGiven: backend.cash_given ?? undefined,
   changeAmount: backend.change_amount ?? undefined,
   status: backend.status,
   createdAt: backend.paid_at,

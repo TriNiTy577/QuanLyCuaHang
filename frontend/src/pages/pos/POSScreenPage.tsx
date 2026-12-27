@@ -26,6 +26,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { CashPaymentModal } from '@/components/pos/CashPaymentModal';
 import { QrPaymentModal } from '@/components/pos/QrPaymentModal';
 import { QuickProducts } from '@/components/pos/QuickProducts';
+import { DiscountDialog } from '@/components/pos/DiscountDialog';
+import { BatchSummary } from '@/components/pos/BatchSummary';
 import { DraftsDialog } from '@/components/pos/DraftsDialog';
 import { TillTools, type ProductGroup, type SoldProduct } from '@/components/pos/TillTools';
 import { BarcodeScanner } from '@/components/pos/BarcodeScanner';
@@ -103,6 +105,7 @@ export const POSScreenPage = () => {
   const [lastReceipt, setLastReceipt] = useState<{
     refCode: string;
     total: number;
+    discount?: number;
     method: 'CASH' | 'QR';
     cashGiven?: number;
     changeAmount?: number;
@@ -116,6 +119,7 @@ export const POSScreenPage = () => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [discountOpen, setDiscountOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [group, setGroup] = useState<ProductGroup | null>(null);
   const [sold, setSold] = useState<SoldProduct[]>([]);
@@ -171,6 +175,13 @@ export const POSScreenPage = () => {
     () => (order && Array.isArray(order.items) ? order.items : []),
     [order]
   );
+  const acceptCart = useCallback((updated: Order) => {
+    if (order?.discount && !updated.discount && order.id === updated.id && !discountOpen) {
+      setCashGivenRaw('');
+      toast({ title: 'Giỏ đã thay đổi', description: 'Đã bỏ mức giảm cũ. Hãy áp dụng lại nếu cần.' });
+    }
+    setOrder(updated);
+  }, [order, discountOpen, toast]);
   const totalAmount = order?.total ?? 0;
   const totalQty = useMemo(
     () => orderItems.reduce((sum, item) => sum + item.quantity, 0),
@@ -214,6 +225,7 @@ export const POSScreenPage = () => {
     queryClient.invalidateQueries({ queryKey: ['alerts'] });
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     queryClient.invalidateQueries({ queryKey: ['shift-orders'] });
+    queryClient.invalidateQueries({ queryKey: ['shift'] });
     queryClient.invalidateQueries({ queryKey: ['report-revenue'] });
     queryClient.invalidateQueries({ queryKey: ['report-qr'] });
   }, [queryClient]);
@@ -224,6 +236,7 @@ export const POSScreenPage = () => {
       toast({ title: 'Chưa mở ca', description: 'Vui lòng mở ca trước khi bán hàng', variant: 'error' });
       return null;
     }
+    if (order && order.shiftId !== currentShift.id) return null;
     if (order && order.id > 0 && order.status !== 'PAID' && order.status !== 'CANCELLED') {
       return order.id;
     }
@@ -245,7 +258,7 @@ export const POSScreenPage = () => {
       if (!activeId) return { ok: false, message: 'Chưa mở ca bán hàng' };
       try {
         const updated = await addItemMutation.mutateAsync({ orderId: activeId, data: { code, quantity: 1 } });
-        setOrder(updated);
+        acceptCart(updated);
         setSearchQuery('');
         setDebouncedQuery('');
         setIsDropdownOpen(false);
@@ -262,7 +275,7 @@ export const POSScreenPage = () => {
         return { ok: false, message: msg };
       }
     },
-    [ensureDraftOrder, addItemMutation, soundOn, toast, focusBarcode]
+    [ensureDraftOrder, addItemMutation, soundOn, toast, focusBarcode, acceptCart]
   );
 
   const addSkuIdToOrder = useCallback(
@@ -271,7 +284,7 @@ export const POSScreenPage = () => {
       if (!activeId) return;
       try {
         const updated = await addItemMutation.mutateAsync({ orderId: activeId, data: { sku_id: skuId, quantity: 1 } });
-        setOrder(updated);
+        acceptCart(updated);
         setSearchQuery('');
         setDebouncedQuery('');
         setIsDropdownOpen(false);
@@ -284,7 +297,7 @@ export const POSScreenPage = () => {
         focusBarcode();
       }
     },
-    [ensureDraftOrder, addItemMutation, soundOn, toast, focusBarcode]
+    [ensureDraftOrder, addItemMutation, soundOn, toast, focusBarcode, acceptCart]
   );
 
   const handleScan = useCallback(
@@ -308,7 +321,7 @@ export const POSScreenPage = () => {
         quantity <= 0
           ? await deleteItemMutation.mutateAsync({ orderId: order.id, itemId })
           : await updateItemMutation.mutateAsync({ orderId: order.id, itemId, data: { quantity } });
-      setOrder(updated);
+      acceptCart(updated);
       focusBarcode();
     } catch (error: unknown) {
       if (soundOn) playBeep('err');
@@ -321,7 +334,7 @@ export const POSScreenPage = () => {
     if (!order) return;
     try {
       const updated = await deleteItemMutation.mutateAsync({ orderId: order.id, itemId });
-      setOrder(updated);
+      acceptCart(updated);
       focusBarcode();
     } catch (error: unknown) {
       toast({
@@ -356,12 +369,13 @@ export const POSScreenPage = () => {
       paymentBusy.current = true;
       const snapshotItems = [...orderItems];
       try {
-        const paid = await payCashMutation.mutateAsync({ orderId: order.id, data: { cash_given: cashGiven } });
+        const paid = await payCashMutation.mutateAsync({ orderId: order.id, data: { cash_given: cashGiven, expected_total: totalAmount } });
         if (soundOn) playBeep('ok');
         recordSale(snapshotItems);
         setLastReceipt({
           refCode: paid.refCode,
           total: paid.total,
+          discount: paid.discount,
           method: 'CASH',
           cashGiven,
           changeAmount: Math.max(0, cashGiven - paid.total),
@@ -396,7 +410,7 @@ export const POSScreenPage = () => {
     if (paymentBusy.current || !order || order.id <= 0 || orderItems.length === 0) return;
     paymentBusy.current = true;
     try {
-      const qrInit = await createQrMutation.mutateAsync(order.id);
+      const qrInit = await createQrMutation.mutateAsync({ orderId: order.id, expected: order.total });
       setQrModalData(qrInit);
     } catch (error: unknown) {
       if (soundOn) playBeep('err');
@@ -423,7 +437,7 @@ export const POSScreenPage = () => {
   const isCartEmpty = orderItems.length === 0;
   const quickAmounts = useMemo(() => getSmartCashSuggestions(totalAmount), [totalAmount]);
 
-  const busy = createOrderMutation.isPending || addItemMutation.isPending || updateItemMutation.isPending
+  const busy = discountOpen || !!qrModalData || isPaymentModalOpen || createOrderMutation.isPending || addItemMutation.isPending || updateItemMutation.isPending
     || deleteItemMutation.isPending || cancelOrderMutation.isPending || payCashMutation.isPending || createQrMutation.isPending;
   const canPark = !isCartEmpty && order?.status === 'DRAFT' && order.shiftId === shiftId && totalAmount > 0;
 
@@ -496,7 +510,7 @@ export const POSScreenPage = () => {
         barcodeInputRef.current?.focus();
       } else if (e.key === 'F9') {
         e.preventDefault();
-        if (!isCartEmpty) {
+        if (!isCartEmpty && totalAmount > 0) {
           if (isCashEnough) {
             void handleConfirmCashPayment(cashGivenNumeric);
           } else {
@@ -519,7 +533,7 @@ export const POSScreenPage = () => {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [
     currentShift, busy, draftsOpen, group, toolsOpen,
-    isCartEmpty,
+    isCartEmpty, totalAmount,
     isCashEnough,
     cashGivenNumeric,
     handleConfirmCashPayment,
@@ -704,9 +718,10 @@ export const POSScreenPage = () => {
                         </TableCell>
                         <TableCell className="py-1 text-sm">
                           <div className="font-medium text-surface-900 leading-snug">{item.skuName}</div>
-                          {item.barcode && (
-                            <div className="text-[11px] text-surface-500 font-mono">{item.barcode}</div>
-                          )}
+                          <div className="flex flex-wrap items-center gap-x-2">
+                            {item.barcode && <span className="text-[11px] text-surface-500 font-mono">{item.barcode}</span>}
+                            <BatchSummary item={item} />
+                          </div>
                         </TableCell>
                         <TableCell className="py-1 text-right">
                           <div className="inline-flex items-center rounded-md border border-surface-200 bg-white">
@@ -796,6 +811,8 @@ export const POSScreenPage = () => {
               </div>
               <div className="flex flex-col justify-center gap-2 border-surface-200 sm:border-l sm:pl-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-1">
+                  {!!order?.discount && <button type="button" className="w-full text-left text-xs font-medium text-primary-700"
+                    onClick={() => setDiscountOpen(true)} disabled={busy}>Tạm tính {formatCurrency(order.subtotal)} · Giảm {formatCurrency(order.discount)}</button>}
                   <span className="text-sm font-medium">Khách cần trả</span>
                   <strong className="text-2xl tracking-tight">{formatCurrency(totalAmount)}</strong>
                 </div>
@@ -811,12 +828,12 @@ export const POSScreenPage = () => {
               </div>
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <Button size="lg" className="px-2 text-sm" disabled={isCartEmpty || busy || !currentShift || (isCashEntered && !isCashEnough)}
+              <Button size="lg" className="px-2 text-sm" disabled={isCartEmpty || totalAmount <= 0 || busy || !currentShift || (isCashEntered && !isCashEnough)}
                 onClick={() => { if (isCashEnough) void handleConfirmCashPayment(cashGivenNumeric); else setIsPaymentModalOpen(true); }}>
                 <BanknoteIcon size={18} />{payCashMutation.isPending ? 'Đang xử lý…' : 'Thu tiền mặt (F9)'}
               </Button>
               <Button size="lg" variant="outline" className="px-2 text-sm text-primary-700"
-                disabled={isCartEmpty || busy || !currentShift} onClick={handleStartQrPayment}>
+                disabled={isCartEmpty || totalAmount <= 0 || busy || !currentShift} onClick={handleStartQrPayment}>
                 <QrCodeIcon size={18} />{createQrMutation.isPending ? 'Đang tạo mã QR…' : 'Thanh toán QR'}
               </Button>
             </div>
@@ -827,9 +844,19 @@ export const POSScreenPage = () => {
           onGroup={next => { setGroup(next); setToolsOpen(false); setIsDropdownOpen(false); }}
           onAdd={id => { setToolsOpen(false); void addSkuIdToOrder(id); }}
           onSearch={() => { setToolsOpen(false); focusBarcode(); }}
+          onDiscount={() => setDiscountOpen(true)}
           onCancel={() => setIsCancelConfirmOpen(true)} onPark={parkCart} onDrafts={() => setDraftsOpen(true)} />
       </div>
 
+      {discountOpen && order && <DiscountDialog order={order}
+        onClose={() => { setDiscountOpen(false); focusBarcode(); }}
+        onSave={updated => {
+          acceptCart(updated);
+          setCashGivenRaw('');
+          setDiscountOpen(false);
+          setToolsOpen(false);
+          focusBarcode();
+        }} />}
       {draftsOpen && shiftId && <DraftsDialog key={shiftId} shiftId={shiftId}
         onClose={() => { setDraftsOpen(false); focusBarcode(); }} onResume={switchCart} />}
 
@@ -850,6 +877,10 @@ export const POSScreenPage = () => {
             ))}
           </div>
           <div className="border-t border-dashed pt-2 space-y-1">
+            {!!lastReceipt.discount && <>
+              <div className="flex justify-between"><span>Tạm tính</span><span>{formatCurrency(lastReceipt.total + lastReceipt.discount)}</span></div>
+              <div className="flex justify-between"><span>Giảm giá</span><span>−{formatCurrency(lastReceipt.discount)}</span></div>
+            </>}
             <div className="flex justify-between font-bold">
               <span>Tổng cộng:</span>
               <span>{formatCurrency(lastReceipt.total)}</span>
@@ -881,13 +912,12 @@ export const POSScreenPage = () => {
         </div>
       )}
 
-      {/* Modal Mở ca bắt buộc (AC9.1, AC9.2) */}
+      {/* Đóng hộp thoại vẫn khóa bán hàng cho đến khi mở ca */}
       <OpenShiftDialog
         open={openShiftModal}
         onOpenChange={(open) => {
-          if (!open && !currentShift) return;
           setOpenShiftModal(open);
-          refetchShift();
+          if (open) void refetchShift();
         }}
       />
 
@@ -923,6 +953,7 @@ export const POSScreenPage = () => {
           setLastReceipt({
             refCode: paid.ref_code,
             total: paid.total_amount,
+            discount: order?.discount,
             method: 'QR',
             bankTxnId: paid.bank_txn_id,
             items: [...orderItems],

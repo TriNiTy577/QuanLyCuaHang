@@ -97,6 +97,9 @@ export function DraftsDialog({ shiftId, onClose, onResume }: Props) {
                         <span className="whitespace-nowrap tabular-nums">{formatCurrency(item.lineTotal)}</span>
                       </li>
                     ))}
+                    {!!preview.discount && <li className="flex justify-between text-primary-700">
+                      <span>Giảm giá</span><span>−{formatCurrency(preview.discount)}</span>
+                    </li>}
                   </ul>
                 )}
               </li>
