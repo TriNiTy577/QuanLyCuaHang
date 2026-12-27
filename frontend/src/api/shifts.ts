@@ -119,7 +119,7 @@ export const useCloseShift = (options?: Omit<UseMutationOptions<Shift, Error, { 
       // Also invalidate single shift detail query
       queryClient.invalidateQueries({ queryKey: ['shift'] });
       // And dashboard for pending approvals card
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
     ...options,
   });
@@ -135,7 +135,7 @@ export const useApproveShift = (options?: Omit<UseMutationOptions<Shift, Error, 
       // Also invalidate single shift detail query
       queryClient.invalidateQueries({ queryKey: ['shift'] });
       // And dashboard for pending approvals card
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
     ...options,
   });

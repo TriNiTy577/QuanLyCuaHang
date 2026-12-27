@@ -45,6 +45,13 @@ export const orderApi = {
     return transformBackendOrder(response);
   },
 
+  async discount(id: number, amount: number, expected: number): Promise<Order> {
+    const { data } = await apiClient.patch(ENDPOINTS.ORDERS.GET(id) + '/discount', {
+      discount_amount: amount, expected_total: expected,
+    });
+    return transformBackendOrder(data);
+  },
+
   async cancelOrder(id: number | string): Promise<Order> {
     const { data: response } = await apiClient.post(ENDPOINTS.ORDERS.CANCEL(id), {});
     return transformBackendOrder(response);

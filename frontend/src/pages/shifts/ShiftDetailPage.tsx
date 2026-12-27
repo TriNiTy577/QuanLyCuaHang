@@ -28,6 +28,9 @@ const formatPaymentMethod = (method: PaymentMethod): string => {
 
 const formatOrderStatus = (status: OrderStatus): string => {
   switch (status) {
+    case 'DRAFT': return 'Giỏ nháp';
+    case 'AWAITING_QR': return 'Chờ chuyển khoản';
+    case 'PENDING_REVIEW': return 'Chờ đối chiếu';
     case 'OPEN': return 'Đang xử lý';
     case 'PAID': return 'Đã thanh toán';
     case 'CANCELLED': return 'Đã hủy';
@@ -39,6 +42,8 @@ const getOrderStatusBadgeVariant = (status: OrderStatus): 'success' | 'warning' 
   switch (status) {
     case 'PAID': return 'success';
     case 'CANCELLED': return 'danger';
+    case 'AWAITING_QR':
+    case 'PENDING_REVIEW':
     case 'OPEN': return 'warning';
     default: return 'outline';
   }
@@ -69,6 +74,7 @@ export const ShiftDetailPage = () => {
       const raw = response.data?.data ?? response.data;
       return transformBackendShift(raw);
     },
+    staleTime: 0,
     enabled: !!id && !isNaN(shiftId),
   });
 
@@ -79,6 +85,7 @@ export const ShiftDetailPage = () => {
       const { data } = await apiClient.get('/orders', { params: { shift_id: id } });
       return data.items || data.data || [];
     },
+    staleTime: 0,
     enabled: !!id && !isNaN(shiftId),
   });
 
@@ -114,7 +121,7 @@ export const ShiftDetailPage = () => {
       if (updated.status === 'CLOSED') {
         setSuccessMsg('Đóng ca thành công! Chênh lệch quỹ trong ngưỡng cho phép.');
       } else {
-        setSuccessMsg('Đã đóng ca nhưng chênh lệch quỹ vượt ngưỡng 50,000đ, chuyển trạng thái Chờ duyệt.');
+        setSuccessMsg('Đã đóng ca nhưng chênh lệch quỹ vượt ngưỡng 50.000 ₫, chuyển trạng thái Chờ duyệt.');
       }
     } catch (err: any) {
       setPendingCountedCash(null);
@@ -227,9 +234,9 @@ export const ShiftDetailPage = () => {
           <div className="space-y-1">
             <p className="text-sm text-surface-500">Trạng thái</p>
             <div>
-              {shift.status === 'OPEN' && <Badge variant="warning" className="whitespace-nowrap">Đang mở</Badge>}
-              {shift.status === 'CLOSED' && <Badge variant="success" className="whitespace-nowrap">Đã đóng</Badge>}
-              {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt (Lệch quỹ)</Badge>}
+              {shift.status === 'OPEN' && <Badge variant="success" className="whitespace-nowrap">Đang mở</Badge>}
+              {shift.status === 'CLOSED' && <Badge variant="outline" className="whitespace-nowrap">Đã đóng</Badge>}
+              {shift.status === 'PENDING_APPROVAL' && <Badge variant="warning" className="whitespace-nowrap">Chờ duyệt (Lệch quỹ)</Badge>}
             </div>
           </div>
         </CardContent>
@@ -279,7 +286,7 @@ export const ShiftDetailPage = () => {
               </div>
             </div>
 
-            {shift.status === 'OPEN' && (
+            {shift.status === 'OPEN' && shift.cashierId === user?.id && (
               <div className="space-y-4 pt-4 border-t border-surface-200">
                 <div className="space-y-2">
                   <Label htmlFor="countedCash">Nhập số tiền thực tế trong két đếm được *</Label>
@@ -298,7 +305,7 @@ export const ShiftDetailPage = () => {
                 {previewVariance !== null && (
                   <div className={`p-3 rounded-md text-sm ${Math.abs(previewVariance) <= threshold ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-800'}`}>
                     Chênh lệch tạm tính: <strong>{previewVariance > 0 ? `+${formatCurrency(previewVariance)}` : formatCurrency(previewVariance)}</strong>
-                    {Math.abs(previewVariance) <= threshold ? ' (Trong ngưỡng cho phép, ca sẽ đóng ngay)' : ' (Vượt ngưỡng, sẽ cần Owner duyệt)'}
+                    {Math.abs(previewVariance) <= threshold ? ' (Trong ngưỡng cho phép, ca sẽ đóng ngay)' : ' (Vượt ngưỡng, cần chủ cửa hàng duyệt)'}
                   </div>
                 )}
 
@@ -458,17 +465,17 @@ export const ShiftDetailPage = () => {
                 </TableRow>
               ) : (
                 orders.map((order: any) => {
-                  const paymentMethod = order.payments?.[0]?.method as PaymentMethod | undefined;
+                  const paymentMethod = (order.payment_method ?? order.payments?.[0]?.method) as PaymentMethod | undefined;
                   const orderStatus = order.status as OrderStatus;
                   return (
-                    <TableRow key={order.id || order.orderId}>
+                    <TableRow key={order.order_id ?? order.id ?? order.orderId}>
                       <TableCell className="font-medium">
-                        <Link to={`/pos/order/${order.id || order.orderId}`} className="text-primary-600 hover:underline">
+                        <Link to={`/pos/order/${order.order_id ?? order.id ?? order.orderId}`} className="text-primary-600 hover:underline">
                           {order.refCode || order.ref_code}
                         </Link>
                       </TableCell>
                       <TableCell>{formatDateTime(order.createdAt || order.created_at)}</TableCell>
-                      <TableCell className="text-right font-medium">{formatCurrency(order.total)}</TableCell>
+                      <TableCell className="text-right font-medium">{formatCurrency(order.total_amount ?? order.total)}</TableCell>
                       <TableCell>
                         {paymentMethod ? formatPaymentMethod(paymentMethod) : '—'}
                       </TableCell>

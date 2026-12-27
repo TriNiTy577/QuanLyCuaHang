@@ -42,7 +42,7 @@ final class PaymentService
      * Tạo mã QR động cho đơn hàng và tạm giữ tồn 5 phút (US-10, BR-01, BR-03).
      * @return array<string, mixed>
      */
-    public function createQrPayment(int $actorId, int $orderId): array
+    public function createQrPayment(int $actorId, int $orderId, ?int $expected = null): array
     {
         $this->inventory->expireStaleQrPayments();
         $expireMinutes = Env::getInt('QR_EXPIRE_MINUTES', 5);
@@ -59,12 +59,7 @@ final class PaymentService
                 throw new ApiException(409, 'ORDER_NOT_PAYABLE', 'Đơn hàng không ở trạng thái nháp để tạo mã QR');
             }
 
-            // Kiểm tra ca đang mở
-            $sStmt = $this->pdo->prepare("SELECT status FROM shift WHERE shift_id = ?");
-            $sStmt->execute([(int)$order['shift_id']]);
-            if ($sStmt->fetchColumn() !== 'OPEN') {
-                throw new ApiException(409, 'SHIFT_NOT_OPEN', 'Ca làm việc đã đóng, không thể tạo thanh toán');
-            }
+            $this->sales->lockShift((int)$order['shift_id'], $actorId);
 
             $iStmt = $this->pdo->prepare("
                 SELECT order_item_id, sku_id, quantity, unit_price
@@ -103,6 +98,8 @@ final class PaymentService
                     ]);
                 }
             }
+
+            $totalAmount = SalesService::netAmount($totalAmount, (int)$order['discount_amount'], $expected);
 
             // Hủy các thanh toán QR PENDING cũ nếu có trên đơn này
             $this->pdo->prepare("UPDATE payment SET status = 'CANCELLED' WHERE order_id = ? AND method = 'QR' AND status = 'PENDING'")
@@ -167,6 +164,7 @@ final class PaymentService
             }
 
             $orderId = (int)$payment['order_id'];
+            $this->sales->assertAccess($orderId, $actorId);
             $oStmt = $this->pdo->prepare("SELECT status FROM sales_order WHERE order_id = ? FOR UPDATE");
             $oStmt->execute([$orderId]);
             $orderStatus = $oStmt->fetchColumn();

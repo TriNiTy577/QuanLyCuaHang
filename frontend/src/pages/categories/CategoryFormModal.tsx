@@ -170,7 +170,7 @@ export function CategoryFormModal({ isOpen, onClose, category }: CategoryFormMod
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="near_expiry_days">Ngày cảnh báo cận date</Label>
+              <Label htmlFor="near_expiry_days">Số ngày báo trước khi hết hạn</Label>
               <Input
                 id="near_expiry_days"
                 type="number"

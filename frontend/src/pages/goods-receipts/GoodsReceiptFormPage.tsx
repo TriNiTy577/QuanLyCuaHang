@@ -514,7 +514,7 @@ export const GoodsReceiptFormPage = () => {
                 <TableHead className="min-w-[120px]">Mã vạch / Mã nội bộ</TableHead>
                 <TableHead className="w-[100px] text-right">Số lượng</TableHead>
                 <TableHead className="w-[130px] text-right">Đơn giá</TableHead>
-                <TableHead className="w-[130px]">Hết hạn (FEFO)</TableHead>
+                <TableHead className="w-[130px]">Hạn sử dụng</TableHead>
                 <TableHead className="w-[130px] text-right">Thành tiền</TableHead>
                 <TableHead className="w-[50px] text-right"></TableHead>
               </TableRow>

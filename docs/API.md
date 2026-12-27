@@ -41,22 +41,23 @@
 | Điều chỉnh tồn | `POST` | `/stock-adjustments` (`{batch_id, qty_diff, reason_type, reason_note}`) | `WAREHOUSE` | `400 VALIDATION_ERROR`, `409 INSUFFICIENT_BATCH_STOCK` |
 | Điều chỉnh tồn | `POST` | `/stock-adjustments/{id}/approve` (`{decision_note?}`) | `OWNER` | `409 ALREADY_DECIDED`, `409 INSUFFICIENT_BATCH_STOCK` |
 | Điều chỉnh tồn | `POST` | `/stock-adjustments/{id}/reject` (`{decision_note}`) | `OWNER` | `400 VALIDATION_ERROR`, `409 ALREADY_DECIDED` |
-| Ca (US-09) | `POST` | `/shifts/open` (`{opening_cash}`) | `CASHIER` | `409 SHIFT_ALREADY_OPEN` |
-| Ca | `GET` | `/shifts/current` | `CASHIER` | `404 SHIFT_NOT_OPEN` |
+| Ca (US-09) | `POST` | `/shifts/open` (`{opening_cash}`) | `CASHIER, OWNER` | `409 SHIFT_ALREADY_OPEN` |
+| Ca | `GET` | `/shifts/current` | `CASHIER, OWNER` | `404 SHIFT_NOT_OPEN` |
 | Ca | `GET` | `/shifts` (`?status=PENDING_APPROVAL`) | `OWNER, CASHIER` | — |
 | Ca | `GET` | `/shifts/{id}` | `OWNER, CASHIER` | `403 FORBIDDEN` |
-| Ca | `POST` | `/shifts/{id}/close` (`{counted_cash}`) | `CASHIER` | `409 SHIFT_NOT_OPEN` |
+| Ca | `POST` | `/shifts/{id}/close` (`{counted_cash}`) | `CASHIER, OWNER` | `409 SHIFT_NOT_OPEN` |
 | Ca | `POST` | `/shifts/{id}/approve` (`{note}`) | `OWNER` | `409 SHIFT_NOT_PENDING_APPROVAL` |
 | Bán hàng (US-07, 08) | `GET` | `/orders` (`?shift_id=`) | `CASHIER, OWNER` | — |
-| Bán hàng | `POST` | `/orders` | `CASHIER` | `409 SHIFT_NOT_OPEN` |
+| Bán hàng | `POST` | `/orders` | `CASHIER, OWNER` | `409 SHIFT_NOT_OPEN` |
 | Bán hàng | `GET` | `/orders/{id}` | `CASHIER, OWNER` | `404 NOT_FOUND` |
-| Bán hàng | `POST` | `/orders/{id}/items` (`{sku_id \| code, quantity}`) | `CASHIER` | `404 BARCODE_NOT_FOUND`, `409 ITEM_DISCONTINUED`, `409 EXPIRED_STOCK`, `409 OUT_OF_STOCK` |
-| Bán hàng | `PATCH` | `/orders/{id}/items/{itemId}` (`{quantity}`) | `CASHIER` | `409 OUT_OF_STOCK` |
-| Bán hàng | `DELETE` | `/orders/{id}/items/{itemId}` | `CASHIER` | `409 ORDER_NOT_PAYABLE` |
+| Bán hàng | `POST` | `/orders/{id}/items` (`{sku_id \| code, quantity}`) | `CASHIER, OWNER` | `404 BARCODE_NOT_FOUND`, `409 ITEM_DISCONTINUED`, `409 EXPIRED_STOCK`, `409 OUT_OF_STOCK` |
+| Bán hàng | `PATCH` | `/orders/{id}/items/{itemId}` (`{quantity}`) | `CASHIER, OWNER` | `409 OUT_OF_STOCK` |
+| Bán hàng | `DELETE` | `/orders/{id}/items/{itemId}` | `CASHIER, OWNER` | `409 ORDER_NOT_PAYABLE` |
 | Bán hàng | `POST` | `/orders/{id}/cancel` (`{reason?}`) | `CASHIER, OWNER` | `409 ORDER_NOT_PAYABLE` |
-| Tiền mặt (US-08) | `POST` | `/orders/{id}/payments/cash` (`{cash_given}`) | `CASHIER` | `409 CASH_INSUFFICIENT`, `409 OUT_OF_STOCK` |
-| QR động (US-10) | `POST` | `/orders/{id}/payments/qr` | `CASHIER` | `409 ORDER_NOT_PAYABLE`, `409 OUT_OF_STOCK` |
-| QR động | `POST` | `/payments/{id}/cancel` | `CASHIER` | `409 INVALID_STATE` |
+| Giảm giá | `PATCH` | `/orders/{id}/discount` | `CASHIER, OWNER` | 400 INVALID_DISCOUNT, 409 ORDER_CHANGED, 403 FORBIDDEN |
+| Tiền mặt (US-08) | `POST` | `/orders/{id}/payments/cash` (`{cash_given, expected_total?}`) | `CASHIER, OWNER` | `409 CASH_INSUFFICIENT`, `409 OUT_OF_STOCK` |
+| QR động (US-10) | `POST` | `/orders/{id}/payments/qr` (`{expected_total?}`) | `CASHIER, OWNER` | `409 ORDER_NOT_PAYABLE`, `409 OUT_OF_STOCK` |
+| QR động | `POST` | `/payments/{id}/cancel` | `CASHIER, OWNER` | `409 INVALID_STATE` |
 | Xác nhận tay (US-13) | `POST` | `/payments/{id}/manual-confirm` (`{bank_txn_id, note?}`) | `OWNER` | `400 VALIDATION_ERROR`, `409 DUPLICATE_BANK_TXN`, `409 OUT_OF_STOCK` |
 | Webhook (US-11, 12) | `POST` | `/webhooks/payment` (header `X-Webhook-Signature`) | Cổng thanh toán | `401 INVALID_SIGNATURE`, `400 VALIDATION_ERROR` |
 | Ngoại lệ QR (US-12) | `GET` | `/qr-exceptions` | `OWNER` | `403 FORBIDDEN` |
@@ -67,3 +68,13 @@
 | Báo cáo (US-19, 22) | `GET` | `/reports/qr-reconciliation` (`?from=&to=&format=csv`) | `OWNER` | — |
 | Báo cáo (US-20, 22) | `GET` | `/reports/inventory` (`?from=&to=&format=csv`) | `OWNER` | — |
 | Nhật ký (US-21) | `GET` | `/audit-logs` (`?user_id=&action=&from=&to=&page=&size=`) | `OWNER` | `403 FORBIDDEN` |
+
+## Bổ sung v4
+
+OWNER và CASHIER bán trong ca đang mở của chính mình. Chủ xem được các ca và đơn khác để quản lý. Quyền phê duyệt ca và xử lý ngoại lệ QR giữ riêng cho OWNER. WAREHOUSE đứng riêng không thể mở ca và bán hàng.
+
+PATCH /orders/{id}/discount nhận JSON gồm discount_amount và expected_total kiểu số nguyên đồng. Ví dụ với đơn 185.000 đồng, gửi {"discount_amount":10000,"expected_total":185000} để giảm xuống 175.000 đồng. Để bỏ giảm gửi {"discount_amount":0,"expected_total":175000}. Mức giảm áp dụng cho toàn đơn DRAFT, nhỏ hơn tổng giá các dòng. Sửa giỏ đưa mức giảm về 0. Hệ thống ghi ORDER_DISCOUNT khi lưu và khi tự bỏ giảm.
+
+GET /orders/{id} trả thêm cashier_name, subtotal, discount_amount và items[].batches. Mỗi lô có batch_id, quantity và expiry_date dạng YYYY-MM-DD hoặc null. DRAFT hiển thị dự kiến dựa vào lô còn hạn và lượng khả dụng. PAID đọc đúng phiếu xuất từ stock_movement. Các trạng thái khác trả mảng lô rỗng.
+
+total_amount là số phải thu. Hai luồng tiền mặt và QR tính lại từ giá đã chốt từng dòng và mức giảm đã lưu. POS gửi expected_total để phát hiện tổng thay đổi giữa các cửa sổ. Máy chủ trả 409 ORDER_CHANGED nếu số này lệch, khi đó cần mở lại đơn. Trường này tùy chọn cho yêu cầu thanh toán từ bản cũ.

@@ -1,4 +1,8 @@
-# Hệ thống Quản lý Cửa hàng Tạp hóa (TapHoa POS) — Hoàn chỉnh Sprint 1–5 (XAMPP)
+# TapHoa POS, mã nguồn đề xuất sau kiểm thử
+
+**Đọc [README_QA.md](README_QA.md) trước khi chạy.** Phiên bản này chưa được nghiệm thu trên XAMPP. Số liệu trong tài liệu gốc bên dưới chỉ là thông tin lịch sử. Phần ghi kết quả đã chạy nằm trong qa/results. Không chạy lệnh tạo mới CSDL trên dữ liệu cần giữ.
+
+## Hướng dẫn gốc của dự án
 
 Ứng dụng web quản lý cửa hàng tạp hóa quy mô nhỏ (300–500 SKU, 1 quầy thu ngân, 3–4 nhân sự), đáp ứng đầy đủ **22/22 User Stories** (Sprint 1 đến Sprint 5), bao gồm:
 - **POS & Thanh toán:** Quét mã vạch (USB/Camera), thanh toán tiền mặt tính tiền thối, thanh toán **QR động VietQR** giữ tồn 5 phút, **Webhook HMAC-SHA256** (PoC-2 + cổng giả lập `payment-simulator/`), xử lý ngoại lệ QR & xác nhận thủ công.
@@ -9,14 +13,14 @@
 ## 1. Yêu cầu môi trường
 
 - **XAMPP** (cài tại `C:\xampp` với Apache, PHP 8.0+ và MariaDB 10.4+).
-- **Node.js 18+** (chỉ cần khi chỉnh sửa và build lại mã nguồn Frontend).
+- **Node.js 24** (chỉ cần khi chỉnh sửa và build lại mã nguồn Frontend).
 
 ## 2. Chạy hệ thống trong 3 bước
 
 1. Mở **XAMPP Control Panel** và bấm **Start** cho **Apache** và **MySQL**.
 2. Mở PowerShell tại thư mục dự án (`d:\1`) và chạy lệnh triển khai + migration + seed demo:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\deploy-xampp.ps1 -FreshDb
+   powershell -ExecutionPolicy Bypass -File .\deploy-xampp.ps1
    ```
 3. Mở trình duyệt Chrome/Edge và truy cập:
    - **Ứng dụng POS & Quản trị:** `http://localhost/taphoa`
@@ -39,13 +43,13 @@ d:\QuanLyCuaHang
 │   ├── public/             # Front controller index.php + .htaccess
 │   ├── src/                # auth, user, catalog, inventory, sales, payment, shift, report, audit, common
 │   ├── storage/imports/    # Bộ đệm phiên xem trước CSV (TTL 30 phút)
-│   └── tests/              # 43 test (Unit + Tích hợp MariaDB + PoC-1 + PoC-2 + Sprint 3–5)
+│   └── tests/              # 44 test (Unit + Tích hợp MariaDB + PoC-1 + PoC-2 + Sprint 3–5)
 ├── payment-simulator/      # Mini web giả lập cổng thanh toán gửi Webhook HMAC-SHA256
 ├── database/
 │   ├── migrations/         # V1__erd_v1.sql (19 bảng), V2__seed_base.sql
 │   ├── migrate.php         # Công cụ chạy migration tự động
 │   └── seed_demo.php       # Nạp dữ liệu demo (FEFO, tồn 1, hết hạn, ngừng bán)
-├── frontend/               # React 18 + Vite + TypeScript + Tailwind + Radix UI + @zxing/browser + qrcode
+├── frontend/               # React 19 + Vite + TypeScript + Tailwind + Radix UI + @zxing/browser + qrcode
 ├── sample-data/            # skus_300.csv (5 dòng lỗi), skus_broken_header.csv, script sinh CSV
 ├── docs/                   # API.md, DECISIONS.md, TRACEABILITY.md, DEMO.md, PROMPT_SPRINT_3_TO_5.md
 ├── deploy-xampp.ps1        # Script triển khai 1 lệnh sang C:\xampp\htdocs\taphoa
@@ -64,11 +68,11 @@ Sao chép `.env.example` thành `.env` (script `deploy-xampp.ps1` tự tạo n�
 
 ## 6. Chạy kiểm thử tự động
 
-- **Backend (43/43 test — Unit + Tích hợp MariaDB thật + PoC-1 10 tiến trình + PoC-2 Webhook + Sprint 3–5):**
+- **Backend (44 ca cần chạy — Unit + Tích hợp MariaDB thật + PoC-1 10 tiến trình + PoC-2 Webhook + Sprint 3–5):**
   ```powershell
   C:\xampp\php\php.exe backend\tests\run_tests.php
   ```
-- **Frontend (98/98 test — Vitest):**
+- **Frontend (98 ca cần chạy bằng Vitest CLI — Vitest):**
   ```powershell
   Set-Location frontend; npm.cmd test
   ```

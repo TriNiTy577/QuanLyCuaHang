@@ -252,8 +252,8 @@ export interface AuditLogRow {
 
 export function useCreateQrPayment() {
   return useMutation({
-    mutationFn: async (orderId: number) => {
-      const { data } = await apiClient.post<QrPaymentInitResponse>(`/orders/${orderId}/payments/qr`, {});
+    mutationFn: async ({ orderId, expected }: { orderId: number; expected: number }) => {
+      const { data } = await apiClient.post<QrPaymentInitResponse>(`/orders/${orderId}/payments/qr`, { expected_total: expected });
       return data;
     },
   });

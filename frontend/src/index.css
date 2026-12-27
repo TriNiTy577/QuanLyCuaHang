@@ -1,3 +1,4 @@
+@import './styles/tokens.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,29 +9,112 @@
 
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--bg-app);
   color: var(--text-main);
 }
 
-:root {
-  --bg-app: #F9FAFB;
-  --bg-surface: #FFFFFF;
-  --text-main: #111827;
-  --text-muted: #6B7280;
-  --color-primary: #2563EB;
-  --color-primary-hover: #1D4ED8;
-  --color-success: #16A34A;
-  --color-warning: #F59E0B;
-  --color-danger: #DC2626;
-  --border-color: #E5E7EB;
-  --focus-ring: #3B82F6;
-}
-
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Compact navigation for the 14 entries of the owner menu. */
+.shop-nav nav {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gray-300) transparent;
+}
+@media (min-width: 1024px) and (max-height: 760px) {
+  .shop-nav nav { padding-block: 8px; }
+  .shop-nav nav > div + div { margin-top: 8px; }
+  .shop-nav nav a { padding-block: 6px; }
+}
+@media (min-width: 1024px) and (max-height: 659px) {
+  .shop-nav nav a { padding-block: 4px; }
+  .shop-nav nav > div + div { margin-top: 5px; }
+}
+.page-body > .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: var(--space-4); }
+.page-body > div > .flex:first-child:has(h1),
+.page-body .sheet-header,
+.page-body .sheet-header .flex:has(input, [role="combobox"]) {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+.page-body > div > .flex:first-child:has(h1) { column-gap: var(--space-3); }
+.page-body h1 { font-size: 1.25rem; line-height: 1.4; letter-spacing: -0.02em; }
+.page-body h1 + p { font-size: .875rem; line-height: 1.45; margin-top: 2px; }
+.page-body .sheet-header input { max-width: 100%; }
+.page-body .sheet-header .flex > div { min-width: 0; max-width: 100%; }
+.page-body [role="tablist"] { scrollbar-width: thin; }
+.page-body thead th { white-space: nowrap; }
+.page-body table td.text-right { font-variant-numeric: tabular-nums; }
+.page-body table td.text-right:not([colspan]) { white-space: nowrap; }
+.page-body td[colspan] { font-size: .875rem; }
+.page-body button:focus-visible, .page-body a:focus-visible, .shop-nav a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.till-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.till-workspace > aside { grid-row: 1; }
+.till-cart { min-height: 14rem; }
+.till-cart-body > :not(.till-empty) { max-height: 42vh; overflow: auto; scrollbar-width: thin; }
+.till-empty { min-height: 4rem; }
+.till-cart th, .till-cart td { padding-inline: .5rem; height: 40px; }
+.till-cart td:first-child, .till-cart th:first-child { width: 2rem; }
+.till-workspace kbd { color: var(--text-muted); font: inherit; font-size: .75rem; }
+/* Chừa phần thanh điều hướng và lề của main. Giỏ hàng nhận chiều cao còn lại. */
+@media screen and (min-width: 1024px) {
+  .till-page {
+    height: calc(100vh - 52px - 3rem);
+    height: calc(100dvh - 52px - 3rem);
+    min-height: 31rem;
+  }
+  .till-workspace {
+    flex: 1 1 0%;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 7fr) minmax(260px, 3fr);
+    gap: var(--space-4);
+    align-items: stretch;
+  }
+  .till-main { min-height: 0; }
+  .till-cart { min-height: 9rem; }
+  .till-cart:has(.till-empty) { min-height: 7rem; }
+  .till-main:has(.till-picker) .till-hints { display: none; }
+  .till-main > :not(.till-cart), .till-cart > :not(.till-cart-body) { flex-shrink: 0; }
+  .till-cart-body > :not(.till-empty) { height: 100%; max-height: none; }
+  .till-cart th { position: sticky; top: 0; z-index: 1; background: var(--color-gray-50); }
+  #till-tools {
+    grid-row: auto; display: flex; flex-direction: column;
+    min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  }
+  #till-tools > :not(.till-categories) { flex-shrink: 0; }
+  .till-categories { display: flex; flex-direction: column; flex: 1; min-height: 7rem; }
+  .till-categories > div { max-height: none; min-height: 0; scrollbar-width: thin; }
+  .till-categories > div > button { min-height: 2.125rem; padding-block: .375rem; }
+}
+@media screen and (min-width: 1024px) and (max-height: 760px) {
+  .till-hints { display: none; }
+  .till-checkout { padding: .625rem; margin-top: .5rem; }
+  .till-picker { margin-bottom: .5rem; }
+  .till-cart th { height: 2rem; }
+  .till-cart > :first-child { padding-block: .375rem; }
+}
+@media screen and (min-width: 1024px) and (max-height: 600px) {
+  .till-page { min-height: 35rem; }
+  .till-checkout { position: sticky; bottom: 0; z-index: 2; }
+}
+@media (max-width: 639px) {
+  .page-body .sheet-header .flex:has(input) { width: 100%; }
+  .page-body .sheet-header .relative:has(input) { flex: 1 1 100%; }
+  .page-body .sheet-header .relative > input { width: 100%; }
+  .till-cart td:first-child:not([colspan]), .till-cart th:first-child { display: none; }
+  .till-cart td:nth-child(2) { min-width: 8rem; }
+  .till-cart td, .till-cart th { padding-inline: .375rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-nav, .page-body *, [role="dialog"] { transition-duration: 0s; animation-duration: 0s; }
 }
 
 @media print {

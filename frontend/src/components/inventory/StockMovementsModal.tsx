@@ -19,7 +19,7 @@ export const StockMovementsModal = ({ skuId, onClose }: StockMovementsModalProps
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <HistoryIcon className="h-5 w-5 text-primary-600" />
-            Lịch sử biến động tồn kho (US-17)
+            Lịch sử nhập và xuất kho
           </DialogTitle>
         </DialogHeader>
 

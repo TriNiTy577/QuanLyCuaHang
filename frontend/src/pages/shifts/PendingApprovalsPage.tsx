@@ -40,7 +40,7 @@ export const PendingApprovalsPage = () => {
         </Link>
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Ca làm việc chờ phê duyệt</h1>
-          <p className="text-surface-500">Danh sách các ca có chênh lệch quỹ vượt ngưỡng (±50,000đ)</p>
+          <p className="text-surface-500">Các ca thừa hoặc thiếu trên 50.000 ₫ cần chủ cửa hàng duyệt.</p>
         </div>
       </div>
 
@@ -61,7 +61,7 @@ export const PendingApprovalsPage = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertTriangleIcon className="h-5 w-5 text-warning-600" />
-            Danh sách ca chờ Owner duyệt ({shifts.length})
+            Ca chờ duyệt ({shifts.length})
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -75,7 +75,7 @@ export const PendingApprovalsPage = () => {
                 <TableHead className="text-right">Dự kiến két</TableHead>
                 <TableHead className="text-right">Thực đếm két</TableHead>
                 <TableHead>Chênh lệch</TableHead>
-                <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-center">Trạng thái</TableHead>
                 <TableHead className="text-right">Thao tác</TableHead>
               </TableRow>
             </TableHeader>
@@ -108,8 +108,8 @@ export const PendingApprovalsPage = () => {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt</Badge>
+                    <TableCell className="text-center">
+                      <Badge variant="warning" className="whitespace-nowrap">Chờ duyệt</Badge>
                     </TableCell>
                     <TableCell className="text-right flex items-center justify-end gap-2">
                       <Link to={`/shifts/${shift.id}`}>

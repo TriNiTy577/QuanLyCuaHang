@@ -33,10 +33,10 @@ jobs:
           php-version: '8.0'
           extensions: pdo_mysql, mbstring, json
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24.16.0'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
@@ -55,7 +55,7 @@ jobs:
           php database/migrate.php --fresh
           php database/seed_demo.php
 
-      - name: 3. Chạy bộ kiểm thử Backend (35 test AC + PoC-1 + AC15.1)
+      - name: 3. Chạy bộ kiểm thử Backend (44 test AC + PoC-1 + AC15.1)
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: 3306

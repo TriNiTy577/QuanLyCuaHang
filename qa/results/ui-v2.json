@@ -1,0 +1,163 @@
+{
+  "node": "v24.24.0",
+  "method": "jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser",
+  "results": [
+    {
+      "id": "U01",
+      "title": "Tổng quan sử dụng số liệu bán hàng và cảnh báo chi tiết",
+      "status": "PASS",
+      "details": {
+        "warnings": 2
+      }
+    },
+    {
+      "id": "U02",
+      "title": "Xem doanh thu ngày đầu của 7 ngày",
+      "status": "PASS",
+      "details": "21/12 · 90.500 ₫"
+    },
+    {
+      "id": "U03",
+      "title": "Ưu tiên việc còn tồn và giữ đường dẫn duyệt ca",
+      "status": "PASS",
+      "details": [
+        "/reports",
+        "/alerts",
+        "/stock-adjustments",
+        "/qr-exceptions",
+        "/shifts/pending",
+        "/label-reprints"
+      ]
+    },
+    {
+      "id": "U04",
+      "title": "Không gắn nhãn an toàn cho mặt hàng hết tồn",
+      "status": "PASS",
+      "details": "Hết hàng"
+    },
+    {
+      "id": "U05",
+      "title": "Tách cảnh báo tồn thấp và hạn sử dụng",
+      "status": "PASS",
+      "details": [
+        "Tồn thấp 1",
+        "Còn hạn"
+      ]
+    },
+    {
+      "id": "U06",
+      "title": "Hai thao tác cùng ô không xuống dòng và ngưỡng SKU đã áp dụng",
+      "status": "PASS",
+      "details": {
+        "stock": 20,
+        "threshold": 21
+      }
+    },
+    {
+      "id": "U07",
+      "title": "Thu ngân chỉ xem sản phẩm",
+      "status": "PASS",
+      "details": {
+        "role": "CASHIER"
+      }
+    },
+    {
+      "id": "U08",
+      "title": "Chọn nhanh số tiền đầu ca, chưa tự mở ca",
+      "status": "PASS",
+      "details": {
+        "amount": "2000000"
+      }
+    },
+    {
+      "id": "U09",
+      "title": "Nút mở bảng thao tác cập nhật trạng thái truy cập",
+      "status": "PASS",
+      "details": "grid min-w-0 content-start gap-3 lg:grid"
+    },
+    {
+      "id": "U10",
+      "title": "Chọn danh mục để thêm SKU đang bán",
+      "status": "PASS",
+      "details": {
+        "method": "get",
+        "url": "/skus",
+        "query": "",
+        "category": 1,
+        "filter": "ACTIVE",
+        "page": 1,
+        "status": 200
+      }
+    },
+    {
+      "id": "U11",
+      "title": "Treo giỏ xóa tiền trên màn hình, không hủy đơn",
+      "status": "PASS",
+      "details": {
+        "status": "DRAFT"
+      }
+    },
+    {
+      "id": "U12",
+      "title": "Chỉ lấy giỏ nháp có hàng cùng ca",
+      "status": "PASS",
+      "details": {
+        "shift": 5
+      }
+    },
+    {
+      "id": "U13",
+      "title": "Mở lại đúng giỏ, tiền khách đưa rỗng",
+      "status": "PASS",
+      "details": {
+        "id": 1,
+        "qty": 1
+      }
+    },
+    {
+      "id": "U14",
+      "title": "Không khôi phục đơn vừa thanh toán ở cửa sổ khác",
+      "status": "PASS",
+      "details": {
+        "status": "PAID"
+      }
+    },
+    {
+      "id": "U15",
+      "title": "Chỉ thêm mặt hàng vào danh sách bán nhiều sau thanh toán",
+      "status": "PASS",
+      "details": {
+        "paid": "PAID"
+      }
+    },
+    {
+      "id": "U16",
+      "title": "Bán tiếp với giá máy chủ và giỏ mới",
+      "status": "PASS",
+      "details": {
+        "id": 2,
+        "qty": 1
+      }
+    },
+    {
+      "id": "U17",
+      "title": "Hai dòng 35.000 và 150.000 đồng, khách đưa 500.000 đồng",
+      "status": "PASS",
+      "details": {
+        "total": 185000,
+        "cash": 500000,
+        "change": 315000
+      }
+    },
+    {
+      "id": "U18",
+      "title": "Hoàn tất đơn mẫu, hiển thị tiền thừa và mở lại in hóa đơn",
+      "status": "PASS",
+      "details": {
+        "status": "PAID",
+        "requests": 1
+      }
+    }
+  ],
+  "bench": {}
+}

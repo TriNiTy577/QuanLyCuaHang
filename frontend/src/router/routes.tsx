@@ -77,12 +77,12 @@ export const router = createBrowserRouter(
       ],
     },
 
-    // CASHIER ONLY - POS selling screen
+    // CASHIER + OWNER - POS selling screen
     {
       element: (
         <ProtectedRoute
-          allowedRoles={['CASHIER']}
-          notAllowedComponent={<ForbiddenPage allowedRoles={['CASHIER']} />}
+          allowedRoles={['CASHIER', 'OWNER']}
+          notAllowedComponent={<ForbiddenPage allowedRoles={['CASHIER', 'OWNER']} />}
         />
       ),
       children: [

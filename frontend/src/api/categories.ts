@@ -103,7 +103,9 @@ export const useCreateCategory = (
   return useMutation({
     mutationFn: categoriesApi.createCategory,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: categoriesQueryKeys.lists() });
+      for (const key of ['categories', 'skus', 'inventory', 'alerts', 'dashboard-summary']) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
     ...options,
   });
@@ -120,7 +122,9 @@ export const useUpdateCategory = (
   return useMutation({
     mutationFn: ({ id, payload }) => categoriesApi.updateCategory(id, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: categoriesQueryKeys.lists() });
+      for (const key of ['categories', 'skus', 'inventory', 'alerts', 'dashboard-summary']) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
     ...options,
   });

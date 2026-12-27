@@ -6,7 +6,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { formatCurrency, formatDateTime } from '@/utils/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/utils/format';
 import {
   useRevenueReport,
   useQrReconciliationReport,
@@ -17,7 +17,7 @@ import {
 function ymdOffset(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }
 
 const LOSS_REASON_LABELS: Record<string, string> = {
@@ -45,16 +45,18 @@ export const ReportsPage = () => {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Báo cáo vận hành</h1>
-          <p className="text-surface-500">Doanh thu ca/ngày, đối soát QR, tồn kho & hao hụt kèm xuất CSV Excel (US-19, US-20, US-22)</p>
+          <p className="text-surface-500">Chọn khoảng thời gian để xem số liệu và xuất tệp CSV.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setPreset(0)}>Hôm nay</Button>
-          <Button variant="outline" size="sm" onClick={() => setPreset(6)}>7 ngày</Button>
-          <Button variant="outline" size="sm" onClick={() => setPreset(29)}>30 ngày</Button>
-          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-36 h-9" />
+          {[0, 6, 29].map(days => {
+            const active = from === ymdOffset(-days) && to === ymdOffset(0);
+            return <Button key={days} aria-pressed={active} variant={active ? 'default' : 'outline'} size="sm"
+              onClick={() => setPreset(days)}>{days === 0 ? 'Hôm nay' : (days + 1) + ' ngày'}</Button>;
+          })}
+          <Input type="date" aria-label="Từ ngày" max={to} value={from} onChange={(e) => setFrom(e.target.value)} className="w-36 h-8" />
           <span className="text-surface-400">→</span>
-          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-36 h-9" />
+          <Input type="date" aria-label="Đến ngày" min={from} value={to} onChange={(e) => setTo(e.target.value)} className="w-36 h-8" />
         </div>
       </div>
 
@@ -67,7 +69,7 @@ export const ReportsPage = () => {
 
         {/* TAB 1: DOANH THU */}
         <TabsContent value="revenue" className="mt-4 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="report-totals grid grid-cols-2 gap-y-2 rounded-lg border border-surface-200 bg-white py-3 lg:grid-cols-4">
             <SummaryCard label="Tổng doanh thu" value={formatCurrency(revQ.data?.summary.grand_total ?? 0)} accent="text-primary-600" />
             <SummaryCard label="Tiền mặt" value={formatCurrency(revQ.data?.summary.cash_total ?? 0)} accent="text-success-600" />
             <SummaryCard label="Chuyển khoản QR" value={formatCurrency(revQ.data?.summary.qr_total ?? 0)} accent="text-blue-600" />
@@ -111,7 +113,7 @@ export const ReportsPage = () => {
                   ) : (
                     revQ.data!.items.map((r) => (
                       <TableRow key={r.period}>
-                        <TableCell className="font-medium">{r.period}</TableCell>
+                        <TableCell className="font-medium">{group === 'day' ? formatDate(r.period) : r.period}</TableCell>
                         <TableCell className="text-right tabular-nums">{r.order_count}</TableCell>
                         <TableCell className="text-right tabular-nums text-success-700">{formatCurrency(r.cash_total)}</TableCell>
                         <TableCell className="text-right tabular-nums text-primary-700">{formatCurrency(r.qr_total)}</TableCell>
@@ -127,7 +129,7 @@ export const ReportsPage = () => {
 
         {/* TAB 2: ĐỐI SOÁT QR */}
         <TabsContent value="qr" className="mt-4 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="report-totals grid grid-cols-2 gap-y-2 rounded-lg border border-surface-200 bg-white py-3 lg:grid-cols-4">
             <SummaryCard
               label={`Khớp tự động (${qrQ.data?.summary.matched_auto_count ?? 0})`}
               value={formatCurrency(qrQ.data?.summary.matched_auto_amount ?? 0)}
@@ -184,7 +186,7 @@ export const ReportsPage = () => {
                             {r.order_status}
                           </Badge>
                         </TableCell>
-                        <TableCell>{r.confirm_method === 'WEBHOOK' ? 'Webhook tự động' : r.confirm_method === 'MANUAL' ? 'Chủ xác nhận thủ công' : '—'}</TableCell>
+                        <TableCell>{r.confirm_method === 'WEBHOOK' ? 'Tự động' : r.confirm_method === 'MANUAL' ? 'Chủ cửa hàng xác nhận' : '—'}</TableCell>
                         <TableCell className="font-mono text-xs">{r.bank_txn_id || '—'}</TableCell>
                         <TableCell className="text-xs text-surface-500 tabular-nums">{formatDateTime(r.paid_at || r.created_at)}</TableCell>
                       </TableRow>
@@ -198,7 +200,7 @@ export const ReportsPage = () => {
 
         {/* TAB 3: TỒN KHO & HAO HỤT (US-20) */}
         <TabsContent value="inventory" className="mt-4 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="report-totals grid grid-cols-2 gap-y-2 rounded-lg border border-surface-200 bg-white py-3 lg:grid-cols-4">
             <SummaryCard label="Tổng tồn còn hạn" value={`${invQ.data?.summary.total_valid_qty ?? 0} SP`} accent="text-primary-600" />
             <SummaryCard label="Tổng hao hụt đã duyệt" value={`${invQ.data?.summary.total_loss_qty ?? 0} SP`} accent="text-danger-600" />
             <SummaryCard label="Hủy hết hạn / Hàng hỏng" value={`${invQ.data?.summary.loss_expired ?? 0} / ${invQ.data?.summary.loss_damaged ?? 0}`} accent="text-warning-600" />
@@ -258,10 +260,8 @@ export const ReportsPage = () => {
 };
 
 const SummaryCard = ({ label, value, accent = 'text-surface-900' }: { label: string; value: string; accent?: string }) => (
-  <Card>
-    <CardContent className="p-4">
+  <div className="min-w-0 break-words border-surface-200 px-4 even:border-l lg:border-l lg:first:border-l-0">
       <p className="text-xs font-medium text-surface-500">{label}</p>
-      <p className={`mt-1 text-xl font-extrabold tabular-nums ${accent}`}>{value}</p>
-    </CardContent>
-  </Card>
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${accent}`}>{value}</p>
+  </div>
 );

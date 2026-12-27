@@ -34,6 +34,9 @@ use App\Common\Jwt;
 use App\Common\Request;
 use App\Common\Response;
 use App\Common\Router;
+use App\Common\Cache;
+use App\Common\RateLimiter;
+use App\Common\SecurityHelper;
 use App\Inventory\InventoryService;
 use App\Inventory\StockAdjustmentService;
 use App\Payment\PaymentService;
@@ -44,14 +47,37 @@ use App\User\UserService;
 
 Env::load(dirname(__DIR__, 2) . '/.env');
 
-if (isset($_SERVER['HTTP_ORIGIN']) && str_starts_with($_SERVER['HTTP_ORIGIN'], 'http://localhost')) {
-    header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
+SecurityHelper::applyHeaders();
+header('Cache-Control: no-store');
+
+$origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+if ($origin !== '' && SecurityHelper::isAllowedLocalOrigin($origin)) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    header('Vary: Origin');
     header('Access-Control-Allow-Credentials: true');
     header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, X-Webhook-Signature');
+    header('Access-Control-Allow-Headers: Content-Type, X-Webhook-Signature, If-None-Match');
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
         http_response_code(204);
         exit;
+    }
+}
+
+if (Env::getBool('RATE_LIMIT_ENABLED', true)) {
+    $limiter = new RateLimiter();
+    $reqPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+    $isLogin = str_ends_with(rtrim($reqPath, '/'), '/auth/login');
+    $rl = $limiter->attempt(
+        ($isLogin ? 'login:' : 'api:') . RateLimiter::clientIp(),
+        $isLogin ? 15 : 240,
+        60
+    );
+    if (!$rl['allowed']) {
+        Response::error(
+            429,
+            'TOO_MANY_REQUESTS',
+            'Bạn thao tác quá nhanh, vui lòng thử lại sau ' . $rl['retry_after'] . ' giây.'
+        );
     }
 }
 
@@ -71,8 +97,8 @@ try {
     $payments   = new PaymentService($pdo, $inventory, $sales, $audit);
     $reports    = new AlertAndReportService($pdo, $inventory);
 
+    $cache = new Cache();
     $router = new Router();
-
     // --- HEALTH ---
     $router->add('GET', '/health', fn() => Response::json(['status' => 'ok', 'time' => date('c')]));
 
@@ -125,19 +151,25 @@ try {
     });
 
     // --- CATEGORIES ---
-    $router->add('GET', '/categories', function (Request $req) use ($auth, $categories) {
+    $router->add('GET', '/categories', function (Request $req) use ($auth, $categories, $cache) {
         $auth->requireRoles($req, ['OWNER', 'CASHIER', 'WAREHOUSE']);
-        Response::json($categories->listAll());
+        $data = $cache->remember('categories:all', 300, fn() => $categories->listAll(), ['categories']);
+        Cache::handleEtag($data, 0);
+        Response::json($data);
     });
 
-    $router->add('POST', '/categories', function (Request $req) use ($auth, $categories) {
+    $router->add('POST', '/categories', function (Request $req) use ($auth, $categories, $cache) {
         $auth->requireRoles($req, ['OWNER']);
-        Response::json($categories->create($req->body), 201);
+        $res = $categories->create($req->body);
+        $cache->invalidateTags(['categories', 'skus']);
+        Response::json($res, 201);
     });
 
-    $router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $categories) {
+    $router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $categories, $cache) {
         $auth->requireRoles($req, ['OWNER']);
-        Response::json($categories->update($req->paramInt('id'), $req->body));
+        $res = $categories->update($req->paramInt('id'), $req->body);
+        $cache->invalidateTags(['categories', 'skus', 'alerts']);
+        Response::json($res);
     });
 
     // --- SKUS & PRICE CHANGES & LABELS (US-02, US-03, US-04, US-05) ---
@@ -275,7 +307,7 @@ try {
 
     // --- SHIFTS (US-09) ---
     $router->add('POST', '/shifts/open', function (Request $req) use ($auth, $shifts) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         if (!isset($req->body['opening_cash']) || !is_numeric($req->body['opening_cash'])) {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập quỹ đầu ca hợp lệ');
         }
@@ -283,7 +315,7 @@ try {
     });
 
     $router->add('GET', '/shifts/current', function (Request $req) use ($auth, $shifts) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         Response::json($shifts->getCurrentShift($actor['user_id']));
     });
 
@@ -305,13 +337,12 @@ try {
     });
 
     $router->add('POST', '/shifts/{id}/close', function (Request $req) use ($auth, $shifts, $inventory) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         if (!isset($req->body['counted_cash']) || !is_numeric($req->body['counted_cash'])) {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập số tiền thực đếm hợp lệ');
         }
         $inventory->expireStaleQrPayments();
-        $isOwner = in_array('OWNER', $actor['roles'], true);
-        Response::json($shifts->closeShift($actor['user_id'], $req->paramInt('id'), (int)$req->body['counted_cash'], $isOwner));
+        Response::json($shifts->closeShift($actor['user_id'], $req->paramInt('id'), (int)$req->body['counted_cash']));
     });
 
     $router->add('POST', '/shifts/{id}/approve', function (Request $req) use ($auth, $shifts) {
@@ -322,62 +353,76 @@ try {
 
     // --- SALES, POS & QR PAYMENTS (US-07, US-08, US-10, US-11, US-12, US-13, US-15) ---
     $router->add('GET', '/orders', function (Request $req) use ($auth, $sales) {
-        $actor = $auth->requireRoles($req, ['CASHIER', 'OWNER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         $isOwner = in_array('OWNER', $actor['roles'], true);
         $shiftId = $req->queryString('shift_id') !== '' ? $req->queryInt('shift_id', 0) : null;
         Response::json($sales->listOrders($shiftId, $actor['user_id'], $isOwner));
     });
 
     $router->add('POST', '/orders', function (Request $req) use ($auth, $sales) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         Response::json($sales->createOrder($actor['user_id']), 201);
     });
 
     $router->add('GET', '/orders/{id}', function (Request $req) use ($auth, $sales) {
-        $auth->requireRoles($req, ['CASHIER', 'OWNER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
+        if (!in_array('OWNER', $actor['roles'], true)) {
+            $sales->assertAccess($req->paramInt('id'), $actor['user_id'], true);
+        }
         Response::json($sales->getOrder($req->paramInt('id')));
     });
 
     $router->add('POST', '/orders/{id}/items', function (Request $req) use ($auth, $sales) {
-        $auth->requireRoles($req, ['CASHIER']);
-        Response::json($sales->addItem($req->paramInt('id'), $req->body));
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
+        Response::json($sales->addItem($req->paramInt('id'), $req->body, $actor['user_id']));
     });
 
     $router->add('PATCH', '/orders/{id}/items/{itemId}', function (Request $req) use ($auth, $sales) {
-        $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         if (!isset($req->body['quantity']) || !is_numeric($req->body['quantity'])) {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Số lượng không hợp lệ');
         }
-        Response::json($sales->updateItem($req->paramInt('id'), $req->paramInt('itemId'), (int)$req->body['quantity']));
+        Response::json($sales->updateItem($req->paramInt('id'), $req->paramInt('itemId'), (int)$req->body['quantity'], $actor['user_id']));
     });
 
     $router->add('DELETE', '/orders/{id}/items/{itemId}', function (Request $req) use ($auth, $sales) {
-        $auth->requireRoles($req, ['CASHIER']);
-        Response::json($sales->deleteItem($req->paramInt('id'), $req->paramInt('itemId')));
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
+        Response::json($sales->deleteItem($req->paramInt('id'), $req->paramInt('itemId'), $actor['user_id']));
+    });
+
+    $router->add('PATCH', '/orders/{id}/discount', function (Request $req) use ($auth, $sales) {
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
+        if (!is_int($req->body['discount_amount'] ?? null) || !is_int($req->body['expected_total'] ?? null)) {
+            throw new ApiException(400, 'VALIDATION_ERROR', 'Tiền giảm và tổng tiền phải là số nguyên đồng');
+        }
+        Response::json($sales->setDiscount($actor['user_id'], $req->paramInt('id'),
+            $req->body['discount_amount'], $req->body['expected_total']));
     });
 
     $router->add('POST', '/orders/{id}/cancel', function (Request $req) use ($auth, $sales) {
-        $actor = $auth->requireRoles($req, ['CASHIER', 'OWNER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         $isOwner = in_array('OWNER', $actor['roles'], true);
         $reason = trim((string)($req->body['reason'] ?? ''));
         Response::json($sales->cancelOrder($req->paramInt('id'), $actor['user_id'], $isOwner, $reason));
     });
 
     $router->add('POST', '/orders/{id}/payments/cash', function (Request $req) use ($auth, $sales) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         if (!isset($req->body['cash_given']) || !is_numeric($req->body['cash_given'])) {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập số tiền khách đưa');
         }
-        Response::json($sales->payCash($actor['user_id'], $req->paramInt('id'), (int)$req->body['cash_given']));
+        Response::json($sales->payCash($actor['user_id'], $req->paramInt('id'), (int)$req->body['cash_given'], null,
+            isset($req->body['expected_total']) ? (int)$req->body['expected_total'] : null));
     });
 
     $router->add('POST', '/orders/{id}/payments/qr', function (Request $req) use ($auth, $payments) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
-        Response::json($payments->createQrPayment($actor['user_id'], $req->paramInt('id')), 201);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
+        Response::json($payments->createQrPayment($actor['user_id'], $req->paramInt('id'),
+            isset($req->body['expected_total']) ? (int)$req->body['expected_total'] : null), 201);
     });
 
     $router->add('POST', '/payments/{id}/cancel', function (Request $req) use ($auth, $payments) {
-        $actor = $auth->requireRoles($req, ['CASHIER']);
+        $actor = $auth->requireRoles($req, SalesService::POS_ROLES);
         Response::json($payments->cancelQrPayment($actor['user_id'], $req->paramInt('id')));
     });
 

@@ -89,13 +89,13 @@ export const QrExceptionsPage = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Xử lý ngoại lệ thanh toán QR</h1>
-          <p className="text-surface-500">Xác nhận thủ công theo sao kê, hủy đơn sai số tiền và đối chiếu tiền về chưa khớp (US-12, US-13)</p>
+          <p className="text-surface-500">Đối chiếu sao kê trước khi xác nhận hoặc hủy đơn.</p>
         </div>
         <div className="flex items-center gap-2">
           <a href={`${getBasePath()}/payment-simulator/`} target="_blank" rel="noreferrer">
             <Button variant="outline" size="sm">
               <ExternalLinkIcon className="h-4 w-4 mr-1.5" />
-              Giả lập Webhook
+              Mô phỏng chuyển khoản
             </Button>
           </a>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
@@ -108,7 +108,7 @@ export const QrExceptionsPage = () => {
       <Tabs defaultValue="orders">
         <TabsList>
           <TabsTrigger value="orders">
-            Đơn Chờ xử lý / Đang chờ QR ({pendingOrders.length})
+            Đơn chờ xử lý ({pendingOrders.length})
           </TabsTrigger>
           <TabsTrigger value="events">
             Tiền về chưa khớp đơn ({unmatchedEvents.filter((e) => !e.resolved_at).length} chưa xử lý)
@@ -118,7 +118,7 @@ export const QrExceptionsPage = () => {
         <TabsContent value="orders" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Danh sách đơn QR cần theo dõi / xử lý</CardTitle>
+              <CardTitle className="text-base">Đơn thanh toán QR</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
@@ -127,8 +127,8 @@ export const QrExceptionsPage = () => {
                     <TableHead>Mã đơn</TableHead>
                     <TableHead>Thu ngân</TableHead>
                     <TableHead className="text-right">Tiền đơn</TableHead>
-                    <TableHead className="text-right">Tiền nhận (Webhook)</TableHead>
-                    <TableHead>Trạng thái</TableHead>
+                    <TableHead className="text-right">Tiền đã nhận</TableHead>
+                    <TableHead className="text-center">Trạng thái</TableHead>
                     <TableHead>Thời gian</TableHead>
                     <TableHead className="text-right">Thao tác</TableHead>
                   </TableRow>
@@ -149,7 +149,7 @@ export const QrExceptionsPage = () => {
                             <span className="font-bold text-danger-600">{formatCurrency(o.received_amount)}</span>
                           ) : '—'}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-center">
                           {o.status === 'PENDING_REVIEW' ? (
                             <Badge variant="danger"><AlertTriangleIcon className="h-3 w-3 mr-1" /> Chờ xử lý (sai tiền)</Badge>
                           ) : (

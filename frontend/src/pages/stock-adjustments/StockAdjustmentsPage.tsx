@@ -101,7 +101,7 @@ export const StockAdjustmentsPage = () => {
         <div>
           <h1 className="text-2xl font-bold text-surface-900">Điều chỉnh tồn kho</h1>
           <p className="text-surface-500">
-            Nhân viên kho đề xuất kèm lý do; tồn chỉ thay đổi sau khi Chủ cửa hàng duyệt (US-16, BR-08)
+            Số lượng tồn chỉ thay đổi khi chủ cửa hàng duyệt phiếu.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -138,7 +138,7 @@ export const StockAdjustmentsPage = () => {
                 <TableHead className="text-right">Điều chỉnh</TableHead>
                 <TableHead>Loại & Lý do</TableHead>
                 <TableHead>Người đề xuất</TableHead>
-                <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-center">Trạng thái</TableHead>
                 {isOwner && <TableHead className="text-right">Phê duyệt</TableHead>}
               </TableRow>
             </TableHeader>
@@ -170,7 +170,7 @@ export const StockAdjustmentsPage = () => {
                       <div>{adj.proposed_by_name}</div>
                       <div className="text-surface-400">{formatDateTime(adj.proposed_at)}</div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="text-center">
                       {adj.status === 'PENDING' && <Badge variant="warning">Chờ duyệt</Badge>}
                       {adj.status === 'APPROVED' && <Badge variant="success">Đã duyệt</Badge>}
                       {adj.status === 'REJECTED' && <Badge variant="danger">Từ chối</Badge>}

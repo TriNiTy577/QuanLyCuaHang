@@ -58,9 +58,9 @@ export const LabelReprintsPage = () => {
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900">Tem giá cần in lại & thay trên kệ</h1>
+          <h1 className="text-2xl font-bold text-surface-900">Thay tem giá</h1>
           <p className="text-surface-500">
-            Đồng bộ giá kệ khớp 100% giá POS sau khi đổi giá (US-04, US-05, G5)
+            In tem theo giá mới và xác nhận khi đã thay trên kệ.
           </p>
         </div>
         {isOwner && (
@@ -96,7 +96,7 @@ export const LabelReprintsPage = () => {
                 <TableHead className="text-right">Giá cũ</TableHead>
                 <TableHead className="text-right">Giá mới</TableHead>
                 <TableHead>Đổi lúc</TableHead>
-                <TableHead>Trạng thái tem</TableHead>
+                <TableHead className="text-center">Trạng thái tem</TableHead>
                 {isWarehouse && <TableHead className="text-right">Thao tác kho</TableHead>}
               </TableRow>
             </TableHeader>

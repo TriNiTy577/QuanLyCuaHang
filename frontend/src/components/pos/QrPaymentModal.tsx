@@ -17,7 +17,7 @@ import { useCancelQrPayment, type QrPaymentInitResponse } from '@/api/sprint3to5
 
 interface QrPaymentModalProps {
   qrData: QrPaymentInitResponse | null;
-  onClose: () => void;
+  onClose: (keepDraft: boolean) => void;
   onPaid: (paidOrder: { order_id: number; ref_code: string; total_amount: number; bank_txn_id?: string | null }) => void;
   onSwitchToCash: () => void;
   onPrint?: () => void;
@@ -34,6 +34,7 @@ export const QrPaymentModal = ({
   const [secondsLeft, setSecondsLeft] = useState<number>(300);
   const [orderStatus, setOrderStatus] = useState<string>('AWAITING_QR');
   const [bankTxnId, setBankTxnId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState('');
   const cancelQrMut = useCancelQrPayment();
 
   // Render mã QR ảnh động từ chuỗi qr_content
@@ -41,6 +42,7 @@ export const QrPaymentModal = ({
     if (!qrData) return;
     setOrderStatus('AWAITING_QR');
     setBankTxnId(null);
+    setCancelError('');
     QRCode.toDataURL(qrData.qr_content, { width: 240, margin: 2 })
       .then(setQrImgUrl)
       .catch(() => setQrImgUrl(''));
@@ -61,10 +63,17 @@ export const QrPaymentModal = ({
   // Polling GET /orders/{id} mỗi 1,5 giây để nhận kết quả webhook tự động (≤ 3s, NFR-01)
   useEffect(() => {
     if (!qrData || orderStatus !== 'AWAITING_QR') return;
+    let active = true;
+    let busy = false;
     const poll = setInterval(async () => {
+      if (busy) return;
+      busy = true;
       try {
         const { data } = await apiClient.get(`/orders/${qrData.order_id}`);
-        if (data.status === 'PAID') {
+        if (!active) return;
+        if (data.status === 'DRAFT') {
+          onClose(true);
+        } else if (data.status === 'PAID') {
           setOrderStatus('PAID');
           setBankTxnId(data.payment?.bank_txn_id ?? null);
           onPaid({
@@ -79,11 +88,13 @@ export const QrPaymentModal = ({
           setOrderStatus('CANCELLED');
         }
       } catch {
-        // bỏ qua lỗi tạm thời khi polling
+        // Thử lại vào chu kỳ kế tiếp.
+      } finally {
+        busy = false;
       }
     }, 1500);
-    return () => clearInterval(poll);
-  }, [qrData, orderStatus, onPaid]);
+    return () => { active = false; clearInterval(poll); };
+  }, [qrData, orderStatus, onPaid, onClose]);
 
   if (!qrData) return null;
 
@@ -92,24 +103,26 @@ export const QrPaymentModal = ({
   const isExpired = secondsLeft === 0 && orderStatus === 'AWAITING_QR';
 
   const handleCancelAndSwitch = async (switchCash: boolean) => {
+    if (cancelQrMut.isPending) return;
+    setCancelError('');
     try {
       await cancelQrMut.mutateAsync(qrData.payment_id);
       if (switchCash) {
         onSwitchToCash();
       } else {
-        onClose();
+        onClose(true);
       }
     } catch {
-      onClose();
+      setCancelError('Chưa xác nhận được việc hủy QR. Vui lòng kiểm tra trạng thái hoặc thử lại.');
     }
   };
 
   return (
-    <Dialog open={!!qrData} onOpenChange={(open) => { if (!open && orderStatus !== 'AWAITING_QR') onClose(); }}>
-      <DialogContent className="max-w-md">
+    <Dialog open={!!qrData} onOpenChange={(open) => { if (!open && orderStatus !== 'AWAITING_QR') onClose(false); }}>
+      <DialogContent className="max-w-md" hideClose={orderStatus === 'AWAITING_QR'}>
         <DialogHeader className="text-center">
           <DialogTitle className="text-base font-semibold text-surface-600">
-            Đơn #{qrData.ref_code} · Thanh toán QR động
+            Thanh toán QR · {qrData.ref_code}
           </DialogTitle>
         </DialogHeader>
 
@@ -136,7 +149,7 @@ export const QrPaymentModal = ({
                   In hóa đơn
                 </Button>
               )}
-              <Button onClick={onClose}>Đơn mới</Button>
+              <Button onClick={() => onClose(false)}>Đơn mới</Button>
             </div>
           </div>
         ) : orderStatus === 'PENDING_REVIEW' ? (
@@ -150,11 +163,11 @@ export const QrPaymentModal = ({
                 Số tiền chuyển khoản không khớp tổng đơn. Hệ thống tạm giữ tồn và chưa trừ kho. Vui lòng báo Chủ cửa hàng kiểm tra tại mục <strong>Ngoại lệ QR</strong>.
               </p>
             </div>
-            <Button className="w-full" onClick={onClose}>
+            <Button className="w-full" onClick={() => onClose(false)}>
               Đã hiểu · Bắt đầu đơn mới
             </Button>
           </div>
-        ) : orderStatus === 'CANCELLED' || isExpired ? (
+        ) : orderStatus === 'CANCELLED' ? (
           <div className="py-4 text-center space-y-4">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-danger-50 text-danger-600">
               <ClockIcon className="h-8 w-8" />
@@ -165,26 +178,26 @@ export const QrPaymentModal = ({
                 Quá thời gian chờ 5 phút. Tồn kho tạm giữ đã được nhả tự động.
               </p>
             </div>
-            <Button className="w-full" onClick={onClose}>
+            <Button className="w-full" onClick={() => onClose(false)}>
               Đóng
             </Button>
           </div>
         ) : (
           <div className="space-y-4 text-center">
-            <p className="text-3xl font-extrabold text-primary-600 tabular-nums">
+            <p className="text-3xl font-bold text-primary-600 tabular-nums">
               {formatCurrency(qrData.amount)}
             </p>
 
             <div className="mx-auto inline-flex flex-col items-center rounded-xl border border-surface-200 bg-white p-3 shadow-sm">
-              {qrImgUrl ? (
-                <img src={qrImgUrl} alt="Mã QR thanh toán động" className="h-56 w-56" />
+              {isExpired ? <strong>Không tiếp tục quét mã này</strong> : qrImgUrl ? (
+                <img src={qrImgUrl} alt="Mã QR thanh toán động" className="h-auto w-52 max-w-full aspect-square" />
               ) : (
-                <div className="flex h-56 w-56 items-center justify-center bg-surface-100 text-xs text-surface-500">
+                <div className="flex h-auto w-52 max-w-full aspect-square items-center justify-center bg-surface-100 text-xs text-surface-500">
                   Đang tạo mã QR...
                 </div>
               )}
               <span className="mt-1 font-mono text-xs text-surface-500">
-                Nội dung CK: <strong>{qrData.ref_code}</strong>
+                Nội dung chuyển khoản · <strong>{qrData.ref_code}</strong>
               </span>
             </div>
 
@@ -193,10 +206,12 @@ export const QrPaymentModal = ({
             </div>
 
             <div className="rounded-lg border border-amber-200 bg-warning-50 px-3 py-2 text-xs font-medium text-warning-700">
-              Đang chờ tiền về… tồn kho đang tạm giữ trong 5 phút
+              {isExpired ? 'Đã hết thời gian hiển thị mã. Vui lòng chờ xác nhận.' : 'Đang chờ chuyển khoản. Hàng được giữ trong 5 phút.'}
             </div>
 
-            <div className="flex items-center justify-center gap-2 pt-1">
+            {isExpired && <p role="status">Đang xác nhận trạng thái cuối với máy chủ…</p>}
+            {cancelError && <p role="alert" className="text-sm text-danger-700">{cancelError}</p>}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <Button
                 variant="outline"
                 className="text-danger-600 border-danger-200 hover:bg-danger-50"
@@ -224,7 +239,7 @@ export const QrPaymentModal = ({
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
               >
                 <ExternalLinkIcon className="h-3.5 w-3.5" />
-                Mở Giả lập Ngân hàng (gửi Webhook demo)
+                Mô phỏng chuyển khoản để thử nghiệm
               </a>
             </div>
           </div>

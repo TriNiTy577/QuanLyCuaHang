@@ -262,6 +262,12 @@ describe('permissions utilities', () => {
   // getAccessibleFeatures
   // ============================================================================
   describe('getAccessibleFeatures', () => {
+    it('grants POS to OWNER and CASHIER, keeps WAREHOUSE out of POS and shifts', () => {
+      expect(canWrite(['OWNER'], 'pos')).toBe(true);
+      expect(canWrite(['CASHIER'], 'pos')).toBe(true);
+      expect(canWrite(['WAREHOUSE'], 'pos')).toBe(false);
+      expect(canRead(['WAREHOUSE'], 'shifts')).toBe(false);
+    });
     it('should return all features for OWNER', () => {
       const features = getAccessibleFeatures(['OWNER']);
       expect(features).toEqual([
@@ -271,12 +277,13 @@ describe('permissions utilities', () => {
         'csv_import',
         'receipts',
         'shifts_approve',
+        'pos',
       ]);
     });
 
-    it('should return read-only features for CASHIER', () => {
+    it('should include POS for CASHIER', () => {
       const features = getAccessibleFeatures(['CASHIER']);
-      expect(features).toEqual(['categories', 'skus']);
+      expect(features).toEqual(['categories', 'skus', 'pos']);
     });
 
     it('should return read-only features for WAREHOUSE', () => {
@@ -286,7 +293,7 @@ describe('permissions utilities', () => {
 
     it('should return combined features for multiple roles', () => {
       const features = getAccessibleFeatures(['CASHIER', 'WAREHOUSE']);
-      expect(features).toEqual(['categories', 'skus', 'receipts']);
+      expect(features).toEqual(['categories', 'skus', 'receipts', 'pos']);
     });
 
     it('should return OWNER features when OWNER is among roles', () => {
@@ -298,6 +305,7 @@ describe('permissions utilities', () => {
         'csv_import',
         'receipts',
         'shifts_approve',
+        'pos',
       ]);
     });
 

@@ -1,112 +1,68 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Link, useParams } from 'react-router';
 import { ArrowLeftIcon, PrinterIcon } from 'lucide-react';
-import { Link } from 'react-router';
-import { useParams } from 'react-router';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
-import { Badge } from '@/components/ui/Badge';
-import { formatCurrency } from '@/utils/format';
+import { useOrder } from '@/api/orders';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { BatchSummary } from '@/components/pos/BatchSummary';
+import { formatCurrency, formatDateTime } from '@/utils/format';
+import { type OrderStatus } from '@/types/api';
+
+const labels: Record<OrderStatus, string> = {
+  OPEN: 'Đang xử lý', DRAFT: 'Giỏ nháp', AWAITING_QR: 'Chờ chuyển khoản',
+  PENDING_REVIEW: 'Chờ đối chiếu', PAID: 'Đã thanh toán', CANCELLED: 'Đã hủy',
+};
 
 export const OrderDetailPage = () => {
   const { id } = useParams();
-
+  const valid = !!id && /^[1-9]\d*$/.test(id);
+  const query = useOrder(valid ? id : undefined, { staleTime: 0, retry: false });
+  const order = query.data;
+  if (!valid || query.isError || !order) {
+    return <div className="space-y-3">
+      <Link to="/shifts" className="text-primary-700">Về danh sách ca</Link>
+      {valid && query.isPending ? <p>Đang tải đơn hàng…</p> :
+        <p role="alert">{query.error ? query.error.message : 'Không tìm thấy đơn hàng.'}</p>}
+    </div>;
+  }
+  const paid = order.status === 'PAID';
+  const payment = order.payments[0];
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link to="/pos">
-          <Button variant="ghost" size="icon">
-            <ArrowLeftIcon className="h-4 w-4" />
-          </Button>
+    <div className="mx-auto max-w-4xl space-y-4">
+      <div className="no-print flex items-center justify-between gap-3">
+        <Link to={'/shifts/' + order.shiftId} className="flex items-center gap-2 text-sm text-primary-700">
+          <ArrowLeftIcon size={16} /> Ca #{order.shiftId}
         </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900">Chi tiết đơn #{id}</h1>
-          <p className="text-surface-500">Thông tin đơn hàng và thanh toán</p>
+        {paid && <Button variant="outline" onClick={() => window.print()}><PrinterIcon size={16} /> In hóa đơn</Button>}
+      </div>
+      <Card className="print-area space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{paid ? 'Hóa đơn ' : 'Đơn hàng '}{order.refCode}</h1>
+          <span className={paid ? 'font-semibold text-success-700' : 'font-medium'}>{labels[order.status]}</span>
         </div>
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button variant="outline">
-          <PrinterIcon className="h-4 w-4 mr-2" />
-          In hóa đơn
-        </Button>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Thông tin đơn hàng</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-4">
-          <div className="space-y-1">
-            <p className="text-sm text-surface-500">Mã đơn</p>
-            <p className="font-medium">HD{id}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm text-surface-500">Thời gian</p>
-            <p className="font-medium">—</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm text-surface-500">Thu ngân</p>
-            <p className="font-medium">—</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm text-surface-500">Trạng thái</p>
-            <Badge variant="success">PAID</Badge>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Chi tiết sản phẩm</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Sản phẩm</TableHead>
-                <TableHead>ĐVT</TableHead>
-                <TableHead className="text-right">SL</TableHead>
-                <TableHead className="text-right">Đơn giá</TableHead>
-                <TableHead className="text-right">Thành tiền</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell colSpan={5} className="text-center text-surface-500 py-8">
-                  Chưa có dữ liệu - Phase 0 placeholder
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Thanh toán</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-1 p-4 bg-surface-50 rounded-lg">
-              <p className="text-sm text-surface-500">Tổng tiền hàng</p>
-              <p className="text-xl font-bold text-surface-900">{formatCurrency(0)}</p>
+        <p className="text-sm text-surface-600">Ca #{order.shiftId} · {order.cashierName || '—'} · {formatDateTime(order.paidAt || order.createdAt)}</p>
+        <ul className="divide-y divide-surface-100 border-y border-surface-200">
+          {order.items.map(item => <li key={item.id} className="flex items-start justify-between gap-2 py-3 text-sm">
+            <div>
+              <p className="font-semibold">{item.skuName}</p>
+              <p>{item.quantity} {item.unit} × {formatCurrency(item.price)}</p>
+              {(paid || order.status === 'DRAFT') && <BatchSummary item={item} paid={paid} />}
             </div>
-            <div className="space-y-1 p-4 bg-primary-50 rounded-lg">
-              <p className="text-sm text-surface-500">Thực thu</p>
-              <p className="text-xl font-bold text-primary-700">{formatCurrency(0)}</p>
-            </div>
-          </div>
-          <div className="flex items-center justify-between p-4 bg-surface-50 rounded-lg">
-            <div className="space-y-1">
-              <p className="text-sm text-surface-500">Phương thức</p>
-              <Badge variant="outline">CASH</Badge>
-            </div>
-            <div className="space-y-1 text-right">
-              <p className="text-sm text-surface-500">Tiền khách đưa</p>
-              <p className="text-xl font-bold text-surface-900">{formatCurrency(0)}</p>
-            </div>
-            <div className="space-y-1 text-right">
-              <p className="text-sm text-surface-500">Tiền thối</p>
-              <p className="text-xl font-bold text-success-600">{formatCurrency(0)}</p>
-            </div>
-          </div>
-        </CardContent>
+            <strong className="whitespace-nowrap">{formatCurrency(item.lineTotal)}</strong>
+          </li>)}
+          {!order.items.length && <li className="py-3">Đơn chưa có sản phẩm.</li>}
+        </ul>
+        <dl className="ml-auto grid max-w-md grid-cols-[1fr_auto] gap-2 text-sm tabular-nums [&_dd]:text-right">
+          <dt>Tạm tính</dt><dd>{formatCurrency(order.subtotal)}</dd>
+          {!!order.discount && <><dt>Giảm giá</dt><dd>−{formatCurrency(order.discount)}</dd></>}
+          <dt className="font-bold">Tổng cộng</dt><dd className="font-bold">{formatCurrency(order.total)}</dd>
+          {paid && payment?.status === 'SUCCESS' && <>
+            <dt>Thanh toán</dt><dd>{payment.method === 'QR' ? 'Chuyển khoản QR' : 'Tiền mặt'}</dd>
+            {payment.method === 'CASH' && payment.cashGiven != null && <>
+              <dt>Khách đưa</dt><dd>{formatCurrency(payment.cashGiven)}</dd>
+              <dt>Tiền thừa</dt><dd>{formatCurrency(payment.changeAmount ?? 0)}</dd>
+            </>}
+          </>}
+        </dl>
       </Card>
     </div>
   );

@@ -62,17 +62,7 @@ final class InventoryService
     /**
      * Tồn đang tạm giữ cho đơn QR chờ (AWAITING_QR chưa hết hạn hoặc PENDING_REVIEW, BR-01, BR-03).
      */
-    public function getQrReservedQty(int $skuId, ?int $excludeOrderId = null, bool $autoExpire = true): int
-    {
-        if ($autoExpire) {
-            $this->expireStaleQrPayments();
-        }
-        $sql = "
-            SELECT COALESCE(SUM(oi.quantity), 0)
-            FROM order_item oi
-            JOIN sales_order o ON o.order_id = oi.order_id
-            WHERE oi.sku_id = ?
-              AND (
+    private const RESERVED_QR = "AND (
                   o.status = 'PENDING_REVIEW'
                   OR (
                       o.status = 'AWAITING_QR'
@@ -85,8 +75,18 @@ final class InventoryService
                             AND qp.expires_at > CURRENT_TIMESTAMP(3)
                       )
                   )
-              )
-        ";
+              )";
+
+    public function getQrReservedQty(int $skuId, ?int $excludeOrderId = null, bool $autoExpire = true): int
+    {
+        if ($autoExpire) {
+            $this->expireStaleQrPayments();
+        }
+        $sql = "
+            SELECT COALESCE(SUM(oi.quantity), 0)
+            FROM order_item oi
+            JOIN sales_order o ON o.order_id = oi.order_id
+            WHERE oi.sku_id = ? " . self::RESERVED_QR;
         $params = [$skuId];
         if ($excludeOrderId !== null) {
             $sql .= " AND o.order_id <> ?";
@@ -112,6 +112,47 @@ final class InventoryService
         $stmt->execute([$skuId]);
         $validStock = (int)$stmt->fetchColumn();
         return max(0, $validStock - $this->getQrReservedQty($skuId, $excludeOrderId, false));
+    }
+
+    /** A reservation limits quantity per SKU, never assigns a particular lot. */
+    public function cartStock(array $ids): array
+    {
+        if (!$ids) return [];
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $lots = $this->pdo->prepare("
+            SELECT sku_id, batch_id, expiry_date, qty_on_hand FROM batch
+            WHERE sku_id IN ($marks) AND qty_on_hand > 0
+              AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE())
+        ");
+        $lots->execute($ids);
+        $stock = [];
+        foreach ($lots->fetchAll() as $row) {
+            $stock[(int)$row['sku_id']]['lots'][] = $row;
+        }
+        $held = $this->pdo->prepare("
+            SELECT oi.sku_id, SUM(oi.quantity) AS reserved_qty
+            FROM order_item oi JOIN sales_order o ON o.order_id = oi.order_id
+            WHERE oi.sku_id IN ($marks) " . self::RESERVED_QR . " GROUP BY oi.sku_id");
+        $held->execute($ids);
+        $reserved = $held->fetchAll(PDO::FETCH_KEY_PAIR);
+        foreach ($ids as $id) {
+            $batches = $stock[$id]['lots'] ?? [];
+            $stock[$id]['available'] = max(0, array_sum(array_column($batches, 'qty_on_hand')) - (int)($reserved[$id] ?? 0));
+        }
+        return $stock;
+    }
+
+    public static function previewFefo(array $lots, int $quantity): array
+    {
+        $result = [];
+        foreach (self::sortBatchesFefo($lots) as $lot) {
+            if ($quantity <= 0) break;
+            $take = min($quantity, (int)$lot['qty_on_hand']);
+            if ($take <= 0) continue;
+            $result[] = ['batch_id' => (int)$lot['batch_id'], 'quantity' => $take, 'expiry_date' => $lot['expiry_date']];
+            $quantity -= $take;
+        }
+        return $result;
     }
 
     /**

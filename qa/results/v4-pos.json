@@ -1,0 +1,241 @@
+{
+  "node": "v24.24.0",
+  "method": "jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser",
+  "results": [
+    {
+      "id": "D01",
+      "title": "OWNER có lối vào POS, khóa giảm khi rỗng",
+      "status": "PASS",
+      "details": 0
+    },
+    {
+      "id": "D02",
+      "title": "Hai lô dự kiến đúng ngày và số lượng",
+      "status": "PASS",
+      "details": "1Sữa mẫu 8931234567890Dự kiến Lô #13 × 1 · HSD 08/01/2027 / Lô #15 × 1 · HSD 01/02/2027215.000 ₫30.000 ₫"
+    },
+    {
+      "id": "D03",
+      "title": "Chặn số âm, thập phân, bằng hoặc vượt tổng và F9 trong hộp thoại",
+      "status": "PASS",
+      "details": "Giảm giá đơn hàngÁp dụng cho cả đơn. Khi thay đổi mặt hàng hoặc số lượng, bạn cần nhập lại mức giảm.Tạm tính 30.000 ₫Số tiền giảm (đ)Nhập số nguyên từ 0 đến 29.999 ₫.Khách cần trả 30.000 ₫HủyÁp dụngĐóng"
+    },
+    {
+      "id": "D04",
+      "title": "Giảm 5.000 từ 30.000 còn 25.000",
+      "status": "PASS",
+      "details": "Tiền khách đưa₫Đưa vừa đủ30k40k50k100k200k500kTạm tính 30.000 ₫ · Giảm 5.000 ₫Khách cần trả25.000 ₫Tiền thừa trả khách0 ₫Thu tiền mặt (F9)Thanh toán QR"
+    },
+    {
+      "id": "D05",
+      "title": "Mở giỏ lấy đúng mức giảm đã lưu",
+      "status": "PASS",
+      "details": "Tiền khách đưa₫Đưa vừa đủ30k40k50k100k200k500kTạm tính 30.000 ₫ · Giảm 5.000 ₫Khách cần trả25.000 ₫Tiền thừa trả khách0 ₫Thu tiền mặt (F9)Thanh toán QR"
+    },
+    {
+      "id": "D06",
+      "title": "Bỏ giảm trả về giá gốc",
+      "status": "PASS",
+      "details": "Tiền khách đưa₫Đưa vừa đủ40k50k100k200k500kKhách cần trả30.000 ₫Tiền thừa trả khách0 ₫Thu tiền mặt (F9)Thanh toán QR"
+    },
+    {
+      "id": "D07",
+      "title": "Đổi số lượng bỏ mức giảm và xóa tiền nhập cũ",
+      "status": "PASS",
+      "details": "Tiền khách đưa₫Đưa vừa đủ50k60k100k200k500kKhách cần trả45.000 ₫Tiền thừa trả khách0 ₫Thu tiền mặt (F9)Thanh toán QR"
+    },
+    {
+      "id": "D08",
+      "title": "Giữ nguyên tổng khi API báo xung đột",
+      "status": "PASS",
+      "details": "Giảm giá đơn hàngÁp dụng cho cả đơn. Khi thay đổi mặt hàng hoặc số lượng, bạn cần nhập lại mức giảm.Tạm tính 45.000 ₫Số tiền giảm (đ)ORDER_CHANGEDKhách cần trả 39.000 ₫HủyÁp dụngĐóng"
+    },
+    {
+      "id": "D09",
+      "title": "Tiền thừa tính theo tổng 40.000",
+      "status": "PASS",
+      "details": "Tiền khách đưa₫Đưa vừa đủ50k100k200k500kTạm tính 45.000 ₫ · Giảm 5.000 ₫Khách cần trả40.000 ₫Tiền thừa trả khách10.000 ₫Thu tiền mặt (F9)Thanh toán QR"
+    },
+    {
+      "id": "D10",
+      "title": "OWNER thu tiền và in đủ tạm tính, giảm, thực thu, tiền thừa",
+      "status": "PASS",
+      "details": "CỬA HÀNG TẠP HÓA TAPHOAHÓA ĐƠN BÁN LẺ · HD127/12/2026 14:38 · TN: Demo OWNERSữa mẫu  x345.000 ₫Tạm tính45.000 ₫Giảm giá−5.000 ₫Tổng cộng:40.000 ₫Hình thức:Tiền mặtKhách đưa:50.000 ₫Tiền thừa:10.000 ₫Cảm ơn quý khách!"
+    },
+    {
+      "id": "D11",
+      "title": "QR dùng số tiền sau giảm",
+      "status": "PASS",
+      "details": "Thanh toán QR · HD112.000 ₫Nội dung chuyển khoản · HD104:59Đang chờ chuyển khoản. Hàng được giữ trong 5 phút.Hủy QRĐổi sang tiền mặtMô phỏng chuyển khoản để thử nghiệm"
+    },
+    {
+      "id": "D12",
+      "title": "Hủy QR giữ nguyên giảm giá trên đơn nháp",
+      "status": "PASS",
+      "details": "Tiền khách đưa₫Đưa vừa đủ15k20k50k100k200k500kTạm tính 15.000 ₫ · Giảm 3.000 ₫Khách cần trả12.000 ₫Tiền thừa trả khách0 ₫Thu tiền mặt (F9)Thanh toán QR"
+    },
+    {
+      "id": "D13",
+      "title": "Danh sách ca đọc dữ liệu API, chủ không đóng ca người khác",
+      "status": "PASS",
+      "details": "HD7727/12/2026 10:3525.000 ₫Tiền mặtĐã thanh toán"
+    },
+    {
+      "id": "D14",
+      "title": "Chi tiết đã trả hiển thị lô xuất thực, người bán, tổng tiền và in",
+      "status": "PASS",
+      "details": "Hóa đơn HD77Đã thanh toánCa #5 · Nguyễn Kiểm Thử · 27/12/2026 10:35Sữa mẫu 2 hộp × 15.000 ₫Đã xuất Lô #13 × 1 · HSD 08/01/2027 / Lô #15 × 1 · HSD 01/02/202730.000 ₫Tạm tính30.000 ₫Giảm giá−5.000 ₫Tổng cộng25.000 ₫Thanh toánTiền mặtKhách đưa50.000 ₫Tiền thừa25.000 ₫"
+    },
+    {
+      "id": "D15",
+      "title": "Đơn nháp không hiển thị đã thanh toán và không cho in",
+      "status": "PASS",
+      "details": "Đơn hàng HD78Giỏ nhápCa #5 · Nguyễn Kiểm Thử · 27/12/2026 10:35Sữa mẫu 2 hộp × 15.000 ₫Dự kiến Lô #13 × 1 · HSD 08/01/2027 / Lô #15 × 1 · HSD 01/02/202730.000 ₫Tạm tính30.000 ₫Giảm giá−5.000 ₫Tổng cộng25.000 ₫"
+    },
+    {
+      "id": "D16",
+      "title": "Đóng hộp mở ca cho phép rời quầy, vẫn khóa quét",
+      "status": "PASS",
+      "details": [
+        {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 404
+        },
+        {
+          "method": "get",
+          "url": "/dashboard/summary",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "post",
+          "url": "/shifts/open",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/categories",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "post",
+          "url": "/orders",
+          "query": "",
+          "status": 201
+        },
+        {
+          "method": "post",
+          "url": "/orders/1/items",
+          "query": "",
+          "item": {
+            "code": "8931234567890",
+            "quantity": 1
+          },
+          "status": 200
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/items/99",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/discount",
+          "query": "",
+          "discount": 5000,
+          "expected": 30000,
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/orders",
+          "query": "",
+          "shift_id": 5,
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/orders/1",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/discount",
+          "query": "",
+          "discount": 0,
+          "expected": 25000,
+          "status": 200
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/discount",
+          "query": "",
+          "discount": 5000,
+          "expected": 30000,
+          "status": 200
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/items/99",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/discount",
+          "query": "",
+          "discount": 6000,
+          "expected": 45000,
+          "status": 409
+        },
+        {
+          "method": "patch",
+          "url": "/orders/1/discount",
+          "query": "",
+          "discount": 5000,
+          "expected": 45000,
+          "status": 200
+        },
+        {
+          "method": "post",
+          "url": "/orders/1/payments/cash",
+          "query": "",
+          "expected": 40000,
+          "cash": 50000,
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 200
+        },
+        {
+          "method": "get",
+          "url": "/dashboard/summary",
+          "query": "",
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "bench": {}
+}

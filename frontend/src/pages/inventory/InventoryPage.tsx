@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { Fragment, useState, useMemo } from 'react';
 import { SearchIcon, ChevronDownIcon, ChevronUpIcon, AlertTriangleIcon, CheckCircleIcon, ClockIcon, RotateCcwIcon, FilterIcon, HistoryIcon } from 'lucide-react';
 import { StockMovementsModal } from '@/components/inventory/StockMovementsModal';
 import { useAuthStore } from '@/stores/authStore';
@@ -13,6 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useAlerts } from '@/api/sprint3to5';
 import { useInventory } from '@/api/inventory';
 import type { InventoryItem, InventoryBatch } from '@/types/api';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/DropdownMenu';
@@ -22,7 +23,7 @@ type ExpiryFilter = 'all' | 'near_expiry' | 'expired';
 // Client-side expiry computation helper - matching Backend BR-07 (expiry_date <= today => expired)
 const getBatchExpiryInfo = (
   batch: InventoryBatch,
-  nearExpiryDays = 7
+  nearExpiryDays = batch.nearExpiryDays ?? 7
 ): { isExpired: boolean; isNearExpiry: boolean; diffDays: number } => {
   if (!batch.expiryDate) {
     return { isExpired: false, isNearExpiry: false, diffDays: 9999 };
@@ -35,7 +36,7 @@ const getBatchExpiryInfo = (
   const diffDays = Math.ceil((expiry - todayStart) / (1000 * 60 * 60 * 24));
 
   const isExpired = diffDays <= 0;
-  const isNearExpiry = !isExpired && diffDays <= Math.max(1, nearExpiryDays);
+  const isNearExpiry = !isExpired && diffDays <= Math.max(0, nearExpiryDays);
 
   return { isExpired, isNearExpiry, diffDays };
 };
@@ -45,7 +46,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
 
   if (!batch.expiryDate) {
     return (
-      <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700">
+      <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700">
         <CheckCircleIcon className="h-3 w-3 mr-1" />
         Không HSD
       </Badge>
@@ -54,7 +55,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
 
   if (isExpired) {
     return (
-      <Badge variant="danger" className="bg-danger-50 border-danger-200 text-danger-700">
+      <Badge variant="danger" className="bg-danger-600 border-danger-700 text-white">
         <AlertTriangleIcon className="h-3 w-3 mr-1" />
         Đã hết hạn ({batch.expiryDate})
       </Badge>
@@ -63,7 +64,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
 
   if (isNearExpiry) {
     return (
-      <Badge variant="warning" className="bg-amber-50 border-amber-300 text-amber-700">
+      <Badge variant="warning" className="bg-warning-100 border-warning-300 text-warning-800 font-semibold">
         <ClockIcon className="h-3 w-3 mr-1" />
         {batch.expiryDate} (còn {diffDays} ngày)
       </Badge>
@@ -71,7 +72,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
   }
 
   return (
-    <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700">
+    <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700">
       <CheckCircleIcon className="h-3 w-3 mr-1" />
       {batch.expiryDate} ({diffDays} ngày)
     </Badge>
@@ -84,7 +85,7 @@ const getBatchRowClass = (batch: InventoryBatch): string => {
     return 'bg-danger-50/60';
   }
   if (isNearExpiry) {
-    return 'bg-amber-50/50';
+    return 'bg-warning-50/50';
   }
   return '';
 };
@@ -92,7 +93,7 @@ const getBatchRowClass = (batch: InventoryBatch): string => {
 const getFilterLabel = (filter: ExpiryFilter): string => {
   switch (filter) {
     case 'near_expiry':
-      return 'Sắp hết hạn (≤ 7 ngày)';
+      return 'Cận hạn theo nhóm hàng';
     case 'expired':
       return 'Đã hết hạn';
     default:
@@ -109,6 +110,8 @@ export const InventoryPage = () => {
   const [historySkuId, setHistorySkuId] = useState<number | null>(null);
   const user = useAuthStore((s) => s.user);
   const canViewMovements = !!user?.roles.some((r) => r === 'OWNER' || r === 'WAREHOUSE');
+  const { data: alerts } = useAlerts(canViewMovements);
+  const lowStockIds = useMemo(() => new Set(alerts?.low_stock?.map(row => Number(row.sku_id))), [alerts]);
 
   const { data: inventoryData, isLoading, isError, refetch } = useInventory(searchTerm, page, pageSize);
 
@@ -162,8 +165,8 @@ export const InventoryPage = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between mt-2">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900">Kiểm kho & Tồn kho</h1>
-          <p className="text-surface-500">Theo dõi số lượng tồn kho theo lô (FEFO)</p>
+          <h1 className="text-2xl font-bold text-surface-900">Tồn kho theo lô</h1>
+          <p className="text-surface-500">Chọn một mặt hàng để xem chi tiết từng lô và hạn sử dụng.</p>
         </div>
       </div>
 
@@ -175,7 +178,7 @@ export const InventoryPage = () => {
               <div className="relative w-64">
                 <SearchIcon className="absolute left-2.5 top-2.5 h-4 w-4 text-surface-400" />
                 <Input
-                  placeholder="Tìm kiếm mã, tên sản phẩm, mã vạch..."
+                  aria-label="Tìm trong kho" placeholder="Tên, mã hàng, mã vạch"
                   className="pl-9"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -196,7 +199,7 @@ export const InventoryPage = () => {
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleFilterChange('near_expiry')} className={expiryFilter === 'near_expiry' ? 'bg-primary-50 text-primary-700' : ''}>
                     <ClockIcon className="h-4 w-4 mr-2 text-amber-600" />
-                    Sắp hết hạn (≤ 7 ngày)
+                    Cận hạn theo nhóm hàng
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleFilterChange('expired')} className={expiryFilter === 'expired' ? 'bg-primary-50 text-primary-700' : ''}>
                     <AlertTriangleIcon className="h-4 w-4 mr-2 text-danger-600" />
@@ -204,7 +207,7 @@ export const InventoryPage = () => {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button variant="outline" size="icon" onClick={handleReset} title="Làm mới">
+              <Button variant="outline" size="icon" onClick={handleReset} title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
                 <RotateCcwIcon className="h-4 w-4" />
               </Button>
             </div>
@@ -222,7 +225,7 @@ export const InventoryPage = () => {
                   <TableHead className="w-[80px] text-center">ĐVT</TableHead>
                   <TableHead className="w-[100px] text-right">Tổng tồn</TableHead>
                   <TableHead className="w-[100px] text-right">Có sẵn</TableHead>
-                  <TableHead className="w-[140px]">Trạng thái</TableHead>
+                  <TableHead className="w-[140px] text-center">Hạn sử dụng</TableHead>
                   <TableHead className="w-[50px] text-center"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -287,7 +290,7 @@ export const InventoryPage = () => {
                     });
 
                     return (
-                      <>
+                      <Fragment key={item.skuId}>
                         <TableRow
                           className={expanded ? 'bg-primary-50' : ''}
                           onClick={() => toggleExpand(item.skuId)}
@@ -299,33 +302,41 @@ export const InventoryPage = () => {
                           <TableCell className="font-medium text-surface-900">{item.skuName}</TableCell>
                           <TableCell className="text-center text-surface-600">{item.unit}</TableCell>
                           <TableCell className="text-right font-medium text-surface-900">{item.totalQty}</TableCell>
-                          <TableCell className="text-right font-medium text-primary-600">{item.availableQty}</TableCell>
+                          <TableCell className="text-right font-medium">
+                            {lowStockIds.has(item.skuId) ? (
+                              <span className="inline-flex items-center justify-end gap-2 whitespace-nowrap text-danger-700">
+                                <span className="rounded bg-danger-50 px-1.5 py-0.5 text-xs font-medium">Tồn thấp</span>{' '}
+                                <span className="min-w-[2ch] tabular-nums">{item.availableQty}</span>
+                              </span>
+                            ) : <span className="text-primary-700">{item.availableQty}</span>}
+                          </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-2">
-                              {hasExpiry && (
+                            <div className="flex items-center justify-center gap-2">
+                              {item.totalQty === 0 && <span className="text-xs text-surface-500">Hết hàng</span>}
+                              {item.totalQty > 0 && hasExpiry && (
                                 <>
                                   {hasExpiredBatches && (
-                                    <Badge variant="danger" className="bg-danger-50 border-danger-200 text-danger-700 text-[10px]">
+                                    <Badge variant="danger" className="bg-danger-600 border-danger-700 text-white text-xs">
                                       <AlertTriangleIcon className="h-2.5 w-2.5 mr-0.5" />
                                       Hết hạn
                                     </Badge>
                                   )}
                                   {hasNearExpiryBatches && !hasExpiredBatches && (
-                                    <Badge variant="warning" className="bg-amber-50 border-amber-300 text-amber-700 text-[10px]">
+                                    <Badge variant="warning" className="bg-warning-100 border-warning-300 text-warning-800 font-semibold text-xs">
                                       <ClockIcon className="h-2.5 w-2.5 mr-0.5" />
                                       Cận hạn
                                     </Badge>
                                   )}
                                   {!hasExpiredBatches && !hasNearExpiryBatches && (
-                                    <Badge variant="success" className="bg-green-50 border-green-300 text-green-700 text-[10px]">
+                                    <Badge variant="success" className="bg-success-50 border-success-300 text-success-700 text-xs">
                                       <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
-                                      An toàn
+                                      Còn hạn
                                     </Badge>
                                   )}
                                 </>
                               )}
-                              {!hasExpiry && (
-                                <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700 text-[10px]">
+                              {item.totalQty > 0 && !hasExpiry && (
+                                <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700 text-xs">
                                   <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
                                   Không HSD
                                 </Badge>
@@ -339,7 +350,7 @@ export const InventoryPage = () => {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8"
-                                  title="Lịch sử biến động tồn"
+                                  aria-label="Lịch sử biến động tồn" title="Lịch sử biến động tồn"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setHistorySkuId(item.skuId);
@@ -357,6 +368,7 @@ export const InventoryPage = () => {
                                     e.stopPropagation();
                                     toggleExpand(item.skuId);
                                   }}
+                                  aria-label={expanded ? "Thu gọn lô" : "Xem lô"} aria-expanded={expanded}
                                 >
                                   {expanded ? (
                                     <ChevronUpIcon className="h-4 w-4" />
@@ -414,7 +426,7 @@ export const InventoryPage = () => {
                             </TableCell>
                           </TableRow>
                         )}
-                      </>
+                      </Fragment>
                     );
                   })
                 )}

@@ -1,0 +1,94 @@
+{
+  "node": "v24.24.0",
+  "method": "jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser",
+  "results": [
+    {
+      "id": "P01",
+      "title": "Màn hình 1536 × 728 hiển thị bốn ô trên một trang",
+      "status": "PASS",
+      "details": [
+        "Mẫu 1",
+        "Mẫu 2",
+        "Mẫu 3",
+        "Mẫu 4"
+      ]
+    },
+    {
+      "id": "P02",
+      "title": "Giỏ rỗng có hướng dẫn độc lập, không tạo bảng trống",
+      "status": "PASS",
+      "details": "Chưa có sản phẩm trong đơnQuét mã vạch, tìm theo tên hoặc chọn từ danh mục."
+    },
+    {
+      "id": "P03",
+      "title": "Phân trang đủ chín mặt hàng, không trùng và không bỏ sót",
+      "status": "PASS",
+      "details": [
+        "Mẫu 1",
+        "Mẫu 2",
+        "Mẫu 3",
+        "Mẫu 4",
+        "Mẫu 5",
+        "Mẫu 6",
+        "Mẫu 7",
+        "Mẫu 8",
+        "Mẫu 9"
+      ]
+    },
+    {
+      "id": "P04",
+      "title": "Thay đổi chiều cao tại trang cuối giữ mặt hàng đang xem",
+      "status": "PASS",
+      "details": [
+        "Mẫu 9"
+      ]
+    },
+    {
+      "id": "P05",
+      "title": "Màn hình cao 900 px hiển thị hai hàng",
+      "status": "PASS",
+      "details": [
+        "Mẫu 1",
+        "Mẫu 2",
+        "Mẫu 3",
+        "Mẫu 4",
+        "Mẫu 5",
+        "Mẫu 6",
+        "Mẫu 7",
+        "Mẫu 8"
+      ]
+    },
+    {
+      "id": "P06",
+      "title": "Màn hình rộng 1100 px có ba ô, thao tác chuyển trang còn hoạt động",
+      "status": "PASS",
+      "details": [
+        "Mẫu 1",
+        "Mẫu 2",
+        "Mẫu 3"
+      ]
+    },
+    {
+      "id": "P07",
+      "title": "Thêm sản phẩm khôi phục bảng, tổng tiền và nút thu tiền",
+      "status": "PASS",
+      "details": "#Sản phẩmSố lượngĐơn giáThành tiềnXóa1Sữa mẫu 8931234567890115.000 ₫15.000 ₫"
+    },
+    {
+      "id": "P08",
+      "title": "Chuyển sang điện thoại giữ đơn và số lượng",
+      "status": "PASS",
+      "details": {
+        "items": 4,
+        "quantity": 1
+      }
+    },
+    {
+      "id": "P09",
+      "title": "Xóa dòng cuối trả giỏ về hướng dẫn, khóa thanh toán",
+      "status": "PASS",
+      "details": "Chưa có sản phẩm trong đơnQuét mã vạch, tìm theo tên hoặc chọn từ danh mục."
+    }
+  ],
+  "bench": {}
+}

@@ -7,6 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
+        'border-color': 'var(--border-color)',
         primary: {
           50: '#EFF6FF',
           100: '#DBEAFE',
@@ -25,7 +26,7 @@ export default {
           200: '#BBF7D0',
           300: '#86EFAC',
           400: '#4ADE80',
-          500: '#22C55E',
+          500: '#16A34A',
           600: '#16A34A',
           700: '#15803D',
           800: '#166534',
@@ -49,7 +50,7 @@ export default {
           200: '#FECACA',
           300: '#FCA5A5',
           400: '#F87171',
-          500: '#EF4444',
+          500: '#DC2626',
           600: '#DC2626',
           700: '#B91C1C',
           800: '#991B1B',
@@ -66,6 +67,7 @@ export default {
           700: '#374151',
           800: '#1F2937',
           900: '#111827',
+          950: '#030712',
         },
       },
       fontFamily: {
