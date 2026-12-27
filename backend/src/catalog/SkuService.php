@@ -121,11 +121,11 @@ final class SkuService
             ? (int)$data['min_stock']
             : null;
 
-        if (!isset($data['price']) || !is_numeric($data['price']) || (int)$data['price'] < 0 || (string)(int)$data['price'] !== (string)$data['price']) {
-            // Chấp nhận số nguyên từ JSON
-            if (!isset($data['price']) || !is_int($data['price']) && !(is_string($data['price']) && ctype_digit($data['price']))) {
-                throw new ApiException(400, 'VALIDATION_ERROR', 'Giá bán phải là số nguyên không âm');
-            }
+        if ($name === '' || $unit === '' || $categoryId <= 0) {
+            throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập đầy đủ tên hàng, đơn vị tính và nhóm hàng');
+        }
+        if ($minStock !== null && $minStock < 0) {
+            throw new ApiException(400, 'VALIDATION_ERROR', 'Ngưỡng tồn tối thiểu phải lớn hơn hoặc bằng 0');
         }
         $rawPrice = $data['price'] ?? null;
         $isValidIntPrice = is_int($rawPrice) || (is_string($rawPrice) && ctype_digit($rawPrice));

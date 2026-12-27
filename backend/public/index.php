@@ -48,6 +48,7 @@ use App\User\UserService;
 Env::load(dirname(__DIR__, 2) . '/.env');
 
 SecurityHelper::applyHeaders();
+header('Cache-Control: no-store');
 
 $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
 if ($origin !== '' && SecurityHelper::isAllowedLocalOrigin($origin)) {
@@ -55,17 +56,17 @@ if ($origin !== '' && SecurityHelper::isAllowedLocalOrigin($origin)) {
     header('Vary: Origin');
     header('Access-Control-Allow-Credentials: true');
     header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, X-Webhook-Signature');
+    header('Access-Control-Allow-Headers: Content-Type, X-Webhook-Signature, If-None-Match');
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
         http_response_code(204);
         exit;
     }
 }
 
-if (strtolower((string)(getenv('RATE_LIMIT_ENABLED') ?: 'true')) !== 'false') {
+if (Env::getBool('RATE_LIMIT_ENABLED', true)) {
     $limiter = new RateLimiter();
     $reqPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-    $isLogin = str_ends_with($reqPath, '/auth/login');
+    $isLogin = str_ends_with(rtrim($reqPath, '/'), '/auth/login');
     $rl = $limiter->attempt(
         ($isLogin ? 'login:' : 'api:') . RateLimiter::clientIp(),
         $isLogin ? 15 : 240,
@@ -98,27 +99,6 @@ try {
 
     $cache = new Cache();
     $router = new Router();
-    $router->add('GET', '/categories', function (Request $req) use ($auth, $categories, $cache) {
-    $auth->requireRoles($req, ['OWNER', 'CASHIER', 'WAREHOUSE']);
-    $data = $cache->remember('categories:all', 300, fn() => $categories->listAll(), ['categories']);
-    Cache::handleEtag($data, 60);
-    Response::json($data);
-});
-
-$router->add('POST', '/categories', function (Request $req) use ($auth, $categories, $cache) {
-    $auth->requireRoles($req, ['OWNER']);
-    $res = $categories->create($req->body);
-    $cache->invalidateTags(['categories', 'skus']);
-    Response::json($res, 201);
-});
-
-$router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $categories, $cache) {
-    $auth->requireRoles($req, ['OWNER']);
-    $res = $categories->update($req->paramInt('id'), $req->body);
-    $cache->invalidateTags(['categories', 'skus', 'alerts']);
-    Response::json($res);
-});
-
     // --- HEALTH ---
     $router->add('GET', '/health', fn() => Response::json(['status' => 'ok', 'time' => date('c')]));
 
@@ -171,19 +151,25 @@ $router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $c
     });
 
     // --- CATEGORIES ---
-    $router->add('GET', '/categories', function (Request $req) use ($auth, $categories) {
+    $router->add('GET', '/categories', function (Request $req) use ($auth, $categories, $cache) {
         $auth->requireRoles($req, ['OWNER', 'CASHIER', 'WAREHOUSE']);
-        Response::json($categories->listAll());
+        $data = $cache->remember('categories:all', 300, fn() => $categories->listAll(), ['categories']);
+        Cache::handleEtag($data, 0);
+        Response::json($data);
     });
 
-    $router->add('POST', '/categories', function (Request $req) use ($auth, $categories) {
+    $router->add('POST', '/categories', function (Request $req) use ($auth, $categories, $cache) {
         $auth->requireRoles($req, ['OWNER']);
-        Response::json($categories->create($req->body), 201);
+        $res = $categories->create($req->body);
+        $cache->invalidateTags(['categories', 'skus']);
+        Response::json($res, 201);
     });
 
-    $router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $categories) {
+    $router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $categories, $cache) {
         $auth->requireRoles($req, ['OWNER']);
-        Response::json($categories->update($req->paramInt('id'), $req->body));
+        $res = $categories->update($req->paramInt('id'), $req->body);
+        $cache->invalidateTags(['categories', 'skus', 'alerts']);
+        Response::json($res);
     });
 
     // --- SKUS & PRICE CHANGES & LABELS (US-02, US-03, US-04, US-05) ---

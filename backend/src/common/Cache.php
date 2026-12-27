@@ -11,7 +11,7 @@ final class Cache
     public function __construct(?string $cacheDir = null, ?bool $enabled = null)
     {
         $this->dir = rtrim($cacheDir ?? dirname(__DIR__, 2) . '/storage/cache', '/\\');
-        $envEnabled = strtolower((string)(getenv('CACHE_ENABLED') ?: 'true')) !== 'false';
+        $envEnabled = Env::getBool('CACHE_ENABLED', true);
         $this->enabled = $enabled ?? $envEnabled;
 
         if ($this->enabled && !is_dir($this->dir)) {
@@ -33,7 +33,7 @@ final class Cache
             return $default;
         }
         $payload = json_decode($raw, true);
-        if (!is_array($payload) || !isset($payload['expires_at']) || $payload['expires_at'] < time()) {
+        if (!is_array($payload) || !isset($payload['expires_at']) || $payload['expires_at'] <= time()) {
             @unlink($path);
             return $default;
         }
@@ -65,6 +65,12 @@ final class Cache
      */
     public function remember(string $key, int $ttlSeconds, callable $callback, array $tags = []): mixed
     {
+        if (!$this->enabled) {
+            if (!headers_sent()) {
+                header('X-Cache: BYPASS');
+            }
+            return $callback();
+        }
         $miss = '__TAPHOA_CACHE_MISS__';
         $cached = $this->get($key, $miss);
         if ($cached !== $miss) {
@@ -75,9 +81,9 @@ final class Cache
         }
 
         $data = $callback();
-        $this->set($key, $data, $ttlSeconds, $tags);
+        $stored = $this->set($key, $data, $ttlSeconds, $tags);
         if (!headers_sent()) {
-            header('X-Cache: MISS');
+            header($stored ? 'X-Cache: MISS' : 'X-Cache: ERROR');
         }
         return $data;
     }
