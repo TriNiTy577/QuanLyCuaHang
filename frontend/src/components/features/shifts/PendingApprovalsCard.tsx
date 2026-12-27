@@ -23,7 +23,7 @@ export const PendingApprovalsCard = () => {
         <div className="flex items-center justify-between">
           <p className="text-surface-600">
             Có <strong className="text-warning-800 text-xl">{count}</strong> ca làm việc có chênh lệch quỹ
-            vượt ngưỡng ±50,000đ cần Chủ cửa hàng phê duyệt.
+            vượt ngưỡng ±50.000 ₫ cần Chủ cửa hàng phê duyệt.
           </p>
           {isLoading && <span className="text-xs text-warning-600">Đang tải...</span>}
         </div>
