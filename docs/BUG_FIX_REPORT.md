@@ -1,5 +1,8 @@
 # Báo cáo chỉnh sửa và kiểm thử lại ngày 27/12/2026
 
+> **Cập nhật v4 ngày 27/12/2026.** Xem [báo cáo v4](UI_V4.md) về quyền POS, giảm giá, phân bổ lô, chi tiết đơn, 16 ca giao diện bổ sung và 15 ca PHP cần chạy trên XAMPP. Các kết quả bên dưới thuộc lần rà soát trước.
+
+
 Bản đối chiếu là RAR do nhóm gửi. Tệp này ghi phần sửa bổ sung trong bản đề xuất. Bản báo cáo do nhóm lập nằm ở lich-su. Mã F thuộc 32 ca kiểm thử thành phần React với API mô phỏng. Không dùng kết quả F để chứng nhận PHP, MariaDB hoặc giao dịch ngân hàng.
 
 | Điểm kiểm tra | Bản test | Bản đề xuất | Đối chiếu |

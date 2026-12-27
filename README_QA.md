@@ -2,6 +2,12 @@
 
 Gói mã nguồn dựa trên bản test, chỉ dùng cho demo nội bộ. Hai tệp gốc gửi lên được giữ nguyên. Gói không kèm node_modules của Windows hay dist cũ. Sau khi giải nén, mở PowerShell ở thư mục có tệp này, bên ngoài htdocs.
 
+## Bản v4
+
+Xem [kết quả và cách thử v4](docs/UI_V4.md) trước các ghi chú lịch sử. Gói chạy thử có CHAY_TAT_CA.bat và KIEM_THU.bat. Gói chia commit chỉ chứa mã dự án. Khi cập nhật hệ thống có sẵn phải áp dụng V3__order_discount.sql qua database/migrate.php. Không dùng --fresh.
+
+Bộ hiện tại đạt 32/32 ca F, 16/16 ca D mới, 43/43 ca giao diện U, V, P và 99/99 ca hàm. Kết quả dùng React, jsdom và dữ liệu mô phỏng. Bộ tích hợp backend/tests/pos_v4.php tạo một CSDL cục bộ tạm thời, tự xóa sau khi kiểm tra. Chỉ chạy khi có quyền tạo và xóa CSDL thử. Xem cách đo trong báo cáo v4.
+
 ## Cập nhật 3.1
 
 Xem [Bố cục quầy và chín kịch bản mới](docs/UI_V3_1.md). Phần này cập nhật số sản phẩm mỗi trang, cách hiển thị giỏ trống và kết quả hồi quy.
@@ -14,9 +20,9 @@ Xem [Báo cáo v3 và cách thử](docs/UI_V3.md) để kiểm tra quầy bán h
 
 Xem [Báo cáo điều chỉnh giao diện](docs/UI_V2.md) để đối chiếu 20 ảnh với mã đã sửa, 18 ca mới, 32 ca hồi quy và các bước chạy lại trên XAMPP. Kết quả dưới đây mô tả lần rà soát trước khi chỉnh UI lần 2.
 
-## Kết quả đã có
+## Lịch sử trước v4
 
-- Xem docs/BUG_FIX_REPORT.md và qa/KET_QUA_32_CA.csv. Hai lượt kiểm tra thành phần dùng cùng mã F01 đến F32. Bản test đạt 21/32, bản đề xuất đạt 31/32. F04 còn khác mục 5 của DESIGN_SYSTEM.md. Quyền bán hàng vẫn yêu cầu CASHIER đúng như docs/API.md. Không tự cấp quyền bán cho OWNER.
+- Xem docs/BUG_FIX_REPORT.md và qa/KET_QUA_32_CA.csv. Hai lượt kiểm tra thành phần dùng cùng mã F01 đến F32. Bản test đạt 21/32, bản đề xuất đạt 31/32. F04 đã được xử lý ở v4.
 - qa/results/test.json và proposed.json chứa chi tiết từng ca cùng 40 mẫu tìm kiếm mỗi bản. Hai tệp log là 98 ca kiểm tra hàm chạy qua Node. Các thao tác bằng React Testing Library và jsdom dùng bộ giả lập Axios trong bộ nhớ. Không có giao dịch thật.
 - docs/TEST_SCENARIOS.md theo dõi riêng 32 kịch bản TC của nhóm. docs/SECURITY_AUDIT.md ghi phạm vi rà soát. docs/lich-su giữ tài liệu cũ để tra cứu.
 - Phần PHP, Apache, MariaDB và build Vite chưa được chạy trong lần rà soát. Bản nguồn chỉ nên dùng để chạy kiểm thử tiếp. Không dùng kết quả demo để chứng nhận an toàn khi triển khai thật.
@@ -32,10 +38,14 @@ npm.cmd test
 npm.cmd run build
 node --test-reporter=spec ..\qa\unit.mjs
 node ..\qa\check.cjs
+node ..\qa\check.cjs --ui-v2
+node ..\qa\check.cjs --ui-v3
+node ..\qa\check.cjs --picker
+node ..\qa\check.cjs --v4
 Set-Location ..
 ```
 
-Lệnh unit.mjs thay bộ chạy describe và it bằng node:test, giữ expect của Vitest. Lệnh check.cjs sinh frontend/component-results.json và trả mã 1 nếu còn tiêu chí chưa đạt, mã 2 nếu bộ thử gặp lỗi. F04 dự kiến còn khác tài liệu cho đến khi nhóm thống nhất quyền. Sucrase được cài cùng Tailwind trong tệp khóa hiện tại. Khi tái hiện trên RAR, chép riêng qa sang bản sao của RAR và chạy trong thư mục frontend ở bản sao.
+Lệnh unit.mjs thay bộ chạy describe và it bằng node:test, giữ expect của Vitest. Lệnh check.cjs sinh frontend/component-results.json và trả mã 1 nếu còn tiêu chí chưa đạt, mã 2 nếu bộ thử gặp lỗi. Sucrase được cài cùng Tailwind trong tệp khóa hiện tại. Khi tái hiện trên RAR, chép riêng qa sang bản sao của RAR và chạy trong thư mục frontend ở bản sao.
 
 ## 2. Phần PHP và MariaDB
 

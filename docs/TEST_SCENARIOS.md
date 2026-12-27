@@ -1,5 +1,8 @@
 # Kịch bản Kiểm thử Hệ thống TapHoa POS
 
+> **Cập nhật v4 ngày 27/12/2026.** Xem [báo cáo v4](UI_V4.md) về quyền POS, giảm giá, phân bổ lô, chi tiết đơn, 16 ca giao diện bổ sung và 15 ca PHP cần chạy trên XAMPP. Các kết quả bên dưới thuộc lần rà soát trước.
+
+
 Có 32 kịch bản TC của nhóm. Các ca F01–F32 do người rà soát bổ sung và chạy độc lập trong jsdom. Xem ../qa/KET_QUA_32_CA.csv. Hai tập chỉ giao nhau một phần.
 Không quy đổi trạng thái kiểm thử thành phần sang kết quả hệ thống. Tình trạng dưới đây áp dụng cho bản đề xuất ngày 27/12/2026.
 

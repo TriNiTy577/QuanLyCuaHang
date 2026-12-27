@@ -1,5 +1,8 @@
 # Rà soát kiểm soát bảo mật ngày 27/12/2026
 
+> **Cập nhật v4 ngày 27/12/2026.** Xem [báo cáo v4](UI_V4.md) về quyền POS, giảm giá, phân bổ lô, chi tiết đơn, 16 ca giao diện bổ sung và 15 ca PHP cần chạy trên XAMPP. Các kết quả bên dưới thuộc lần rà soát trước.
+
+
 Kết quả giới hạn ở mã nguồn cung cấp và kiểm thử frontend ngoại tuyến. Chưa có xác nhận từ Apache, PHP, MariaDB hoặc bên thanh toán.
 
 - F03, F05–07 kiểm tra điều hướng thu ngân, giới hạn vai trò và xóa dữ liệu truy vấn sau đăng xuất thành công. Xác thực và phân quyền API cần kiểm tra riêng. F04 ghi lại xung đột tài liệu về quyền POS.
