@@ -127,14 +127,12 @@ final class SkuService
                 throw new ApiException(400, 'VALIDATION_ERROR', 'Giá bán phải là số nguyên không âm');
             }
         }
-        $price = (int)$data['price'];
-
-        if ($name === '' || $unit === '' || $categoryId <= 0) {
-            throw new ApiException(400, 'VALIDATION_ERROR', 'Vui lòng nhập đầy đủ tên hàng, đơn vị tính và nhóm hàng');
+        $rawPrice = $data['price'] ?? null;
+        $isValidIntPrice = is_int($rawPrice) || (is_string($rawPrice) && ctype_digit($rawPrice));
+        if (!$isValidIntPrice || (int)$rawPrice < 0) {
+            throw new ApiException(400, 'VALIDATION_ERROR', 'Giá bán phải là số nguyên không âm');
         }
-        if ($minStock !== null && $minStock < 0) {
-            throw new ApiException(400, 'VALIDATION_ERROR', 'Ngưỡng tồn tối thiểu phải lớn hơn hoặc bằng 0');
-        }
+        $price = (int)$rawPrice;
 
         // Kiểm tra nhóm hàng tồn tại
         $catChk = $this->pdo->prepare("SELECT category_id FROM category WHERE category_id = ?");

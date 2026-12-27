@@ -94,7 +94,14 @@ final class CategoryService
         if ($name === '' || $minStock < 0 || $nearDays < 0) {
             throw new ApiException(400, 'VALIDATION_ERROR', 'Thông tin nhóm hàng không hợp lệ');
         }
-
+        $dup = $this->pdo->prepare("
+            SELECT category_id FROM category
+            WHERE LOWER(category_name) = LOWER(?) AND category_id <> ?
+        ");
+        $dup->execute([$name, $id]);
+        if ($dup->fetchColumn()) {
+            throw new ApiException(409, 'DUPLICATE_CATEGORY', 'Tên nhóm hàng đã tồn tại');
+        }
         $upd = $this->pdo->prepare("
             UPDATE category SET category_name = ?, min_stock_default = ?, near_expiry_days = ?
             WHERE category_id = ?
