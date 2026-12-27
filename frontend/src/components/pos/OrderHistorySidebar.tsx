@@ -12,13 +12,32 @@ interface OrderHistorySidebarProps {
   onSelectOrder: (order: Order) => void;
   currentOrderId?: number;
 }
-
 const STATUS_CONFIG = {
-  OPEN: { label: 'Đang xử lý', className: 'bg-warning-50 text-warning-700 border-warning-200' },
-  PAID: { label: 'Đã thanh toán', className: 'bg-success-50 text-success-700 border-success-200' },
-  CANCELLED: { label: 'Đã hủy', className: 'bg-gray-50 text-gray-700 border-gray-200' },
+  OPEN: {
+    label: 'Đang xử lý',
+    className: 'bg-warning-50 text-warning-700 border-warning-200',
+  },
+  DRAFT: {
+    label: 'Giỏ nháp',
+    className: 'bg-gray-50 text-gray-700 border-gray-200',
+  },
+  AWAITING_QR: {
+    label: 'Chờ chuyển khoản',
+    className: 'bg-warning-50 text-warning-700 border-warning-200',
+  },
+  PENDING_REVIEW: {
+    label: 'Chờ đối chiếu',
+    className: 'bg-warning-50 text-warning-700 border-warning-200',
+  },
+  PAID: {
+    label: 'Đã thanh toán',
+    className: 'bg-success-50 text-success-700 border-success-200',
+  },
+  CANCELLED: {
+    label: 'Đã hủy',
+    className: 'bg-gray-50 text-gray-700 border-gray-200',
+  },
 } as const;
-
 const PAYMENT_METHOD_ICONS = {
   CASH: BanknoteIcon,
   QR: CreditCardIcon,
