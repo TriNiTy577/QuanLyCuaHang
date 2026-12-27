@@ -70,14 +70,20 @@ apiClient.defaults.adapter=async config=>{
   return reply({shift_id:5,cashier_id:1,status:'OPEN',opening_cash:50000});
  }
  if(url==='/dashboard/summary'){
+   if(db.combined)await sleep(80); // Tổng quan trả về sau báo cáo theo ngày.
    return reply({today_revenue:185000,today_cash_revenue:185000,today_qr_revenue:0,today_orders_count:1,
      pending_shifts_count:0,pending_adjustments_count:2,pending_labels_count:0,qr_exceptions_count:1,
      total_alerts_count:2,low_stock_count:1,near_expiry_count:1,active_skus_count:10});
  }
+ if(url==='/reports/revenue' && db.report){
+   const summary={order_count:1,grand_total:90500,cash_total:90500,qr_total:0};
+   return reply({summary,items:[{period:config.params.group==='day'?'2026-12-27':'Ca #5',...summary}]});
+ }
+ if(url==='/reports/qr-reconciliation' || url==='/reports/inventory')return reply({items:[],summary:{}});
  if(url==='/reports/revenue')return reply({items:[{period:config.params.from,grand_total:90500}]});
  if(url==='/alerts')return reply({
    low_stock:[{sku_id:7,sku_name:'Nước ngọt',available_qty:1,min_stock_threshold:5,shortage:4,unit:'lon'}],
-   near_expiry:[{sku_id:8,batch_id:22,sku_name:'Sữa chua',severity:'EXPIRED',qty_on_hand:10,unit:'lốc'}],total_alerts:2
+   near_expiry:[{sku_id:db.combined?7:8,batch_id:22,sku_name:db.combined?'Nước ngọt':'Sữa chua',severity:'EXPIRED',qty_on_hand:10,unit:db.combined?'lon':'lốc'}],total_alerts:2
  });
  if(url==='/inventory' && db.emptyStock){
    return reply({items:[
@@ -93,10 +99,16 @@ apiClient.defaults.adapter=async config=>{
  if(url==='/categories')return reply({items:[{category_id:1,category_name:'Sữa',min_stock_default:3,near_expiry_days:7}],total:1});
  if(url==='/skus'){
    r.category=config.params?.category_id;r.filter=config.params?.status;r.page=config.params?.page;
+   if(db.many){
+     const items=Array.from({length:9},(_,i)=>({...sku(''),sku_name:'Mẫu '+(i+1),sku_id:i+1,available_qty:i}));
+     return reply({items:items.slice((r.page-1)*8,r.page*8),total:9});
+   }
    await sleep(db.delay);return reply({items:[{...sku(query),effective_min_stock:21}],total:1});
  }
  if(url==='/orders' && config.method==='get'){
    r.shift_id=config.params?.shift_id;
+   if(db.pair)return reply({items:[{...order(),created_at:'2026-12-27T03:35:00Z'},
+    {...order(),order_id:2,ref_code:'HD2',status:'DRAFT',created_at:'2026-12-27T03:37:00Z'}]});
    return reply({items:[order(),{...order(),shift_id:6,ref_code:'OTHER'},{...order(),status:'PAID',ref_code:'PAID'},{...order(),total_amount:0,ref_code:'EMPTY'}]});
  }
  if(url==='/orders'){db.id++;db.qty=0;db.status='DRAFT';return reply(order(),201)}
@@ -274,9 +286,74 @@ async function runUi(){
    !btn('In lại hóa đơn').disabled && document.body.textContent.includes('315.000') && count('/payments/cash')===1,
    {status:db.status,requests:count('/payments/cash')});
 }
+// V3: các tình huống trong bản chụp sau lần chỉnh giao diện thứ hai.
+async function runV3(){
+ const {DashboardPage}=project('@/pages/dashboard/DashboardPage');
+ const {ReportsPage}=project('@/pages/reports/ReportsPage');
+ reset('OWNER');db.combined=true;wrap(DashboardPage);
+ await wait(()=>el('li') && all('[aria-pressed]').length===7);
+ const warning=el('li').textContent;
+ check('V01','Một SKU có hai cảnh báo, tên chỉ hiện một lần',
+  all('li').length===1 && warning.includes('Hết hạn') && warning.includes('Nhập thêm 4 lon') &&
+  (warning.match(/Nước ngọt/g)||[]).length===1,warning);
+ const scale=el('[aria-label="Xem doanh thu từng ngày"]').previousElementSibling;
+ check('V02','Trục doanh thu có mốc đỉnh, giữa và số 0',scale.children.length===3 &&
+  scale.children[0].title.includes('185.000') && scale.children[1].title.includes('92.500') &&
+  scale.lastElementChild.textContent==='0',scale.textContent);
+ reset('OWNER');db.report=true;wrap(ReportsPage);
+ await wait(()=>el('tbody')?.textContent.includes('90.500'));
+ const day=el('tbody td').textContent;
+ check('V03','Ngày báo cáo hiển thị theo định dạng Việt Nam',day==='27/12/2026',day);
+ change(el('[aria-label="Nhóm báo cáo doanh thu"]'),'shift');
+ await wait(()=>el('tbody')?.textContent.includes('Ca #5'));
+ check('V04','Nhóm theo ca giữ nguyên mã ca',el('tbody td').textContent==='Ca #5',el('tbody td').textContent);
+ await pos();db.stock=1;
+ await wait(()=>btn('Sữa'));click(btn('Sữa'));await wait(()=>btn('Sữa mẫu'));
+ check('V05','Danh mục một mặt hàng dùng một hàng gọn, có tồn khả dụng',
+  !el('.till-picker-grid') && btn('Sữa mẫu').textContent.includes('Còn 1 hộp') && !!el('.till-checkout'),btn('Sữa mẫu').textContent);
+ click(btn('Sữa mẫu'));await wait(()=>el('[aria-label="Tăng số lượng"]'));await tick();
+ change(el('#posCashGiven'),'10000');key('F9');await wait(()=>el('#cashInput'));
+ const dialog=()=>el('[role=dialog]').textContent;
+ check('V06','F9 giữ số tiền đã nhập và chặn thu thiếu',el('#cashInput').value==='10.000' &&
+  dialog().includes('Còn thiếu') && dialog().includes('5.000') && btn('Xác nhận thanh toán').disabled,el('#cashInput').value);
+ key('Enter',el('#cashInput'));await tick();
+ check('V07','Enter khi thiếu tiền không tạo thanh toán',count('/payments/cash')===0 && !!el('#cashInput'),count('/payments/cash'));
+ click(all('[role=dialog] button').find(b=>b.textContent==='Vừa đủ'));
+ check('V08','Vừa đủ cập nhật số tiền và mở xác nhận',el('#cashInput').value==='15.000' &&
+  dialog().includes('Tiền thừa trả khách') && !btn('Xác nhận thanh toán').disabled,el('#cashInput').value);
+ key('Enter',el('#cashInput'));await wait(()=>!el('#cashInput'));
+ check('V09','Xác nhận bằng Enter gửi đúng một yêu cầu',db.status==='PAID' && count('/payments/cash')===1 &&
+  log.find(x=>x.cash)?.cash===15000,log.filter(x=>x.cash));
+ await pos();db.example=true;db.pair=true;await scan();await tick();
+ click(btn('Treo giỏ'));await tick();click(btn('Giỏ treo'));await wait(()=>btn('Mở giỏ'));
+ check('V10','Hai giỏ cùng giá có giờ tạo và mã riêng',all('[role=dialog] time').length===2 &&
+  dialog().includes('HD1') && dialog().includes('HD2') && dialog().includes('10:35') && dialog().includes('10:37') &&
+  (dialog().match(/185\.000/g)||[]).length===2 && !count('/orders/1'),all('time').map(t=>t.textContent));
+ db.next='DRAFT';click(btn('Xem hàng'));await wait(()=>btn('Thu gọn'));
+ check('V11','Chỉ tải chi tiết giỏ được chọn và không mở giỏ khi xem',dialog().includes('Chổi') &&
+  dialog().includes('Gạo') && dialog().includes('150.000') && !el('[aria-label="Tăng số lượng"]') &&
+  count('/orders/1')===1 && !count('/orders/2'),log.filter(r=>r.method==='get'&&r.url.startsWith('/orders/')));
+ click(btn('Thu gọn'));
+ check('V12','Thu gọn không gọi lại máy chủ',!dialog().includes('Chổi') && count('/orders/1')===1,count('/orders/1'));
+ click(btn('Xem hàng'));await wait(()=>btn('Thu gọn'));db.next='PAID';click(btn('Mở giỏ'));
+ await wait(()=>dialog().includes('Giỏ này đã thay đổi'));
+ check('V13','Xác minh lại đơn trước khi mở, chặn đơn đã thanh toán sau khi xem',
+  !el('[aria-label="Tăng số lượng"]') && !dialog().includes('Chổi') && count('/orders/1')===3,db.status);
+ await pos();db.many=true;await wait(()=>btn('Sữa'));click(btn('Sữa'));await wait(()=>el('.till-picker-grid'));
+ check('V14','Nhiều sản phẩm có khung riêng, chặn mặt hàng hết tồn',all('.till-picker-grid button').length===8 &&
+  all('.till-picker-grid button')[0].disabled && !!el('.till-cart-body') && !!el('.till-checkout'),all('.till-picker-grid button').length);
+ click(btn('Sau'));await wait(()=>btn('Mẫu 9'));
+ check('V15','Đến trang sau của danh mục và giữ đúng bộ lọc',log.some(r=>r.page===2&&r.category===1&&r.filter==='ACTIVE') &&
+  btn('Sau').disabled && !btn('Trước').disabled,log.filter(r=>r.url==='/skus'));
+ const closeGroup=el('[aria-label="Đóng danh mục"]');
+ closeGroup.focus();click(closeGroup);await wait(()=>document.activeElement===el('#barcodeInput'));
+ check('V16','Đóng danh mục và trả tiêu điểm về ô quét mã',!el('.till-picker') &&
+  document.activeElement===el('#barcodeInput'),document.activeElement.id);
+}
+const v3=process.argv.includes('--ui-v3');
 const uiMode=process.argv.includes('--ui-v2');
-(uiMode ? runUi() : run()).then(()=>{
+(v3 ? runV3() : uiMode ? runUi() : run()).then(()=>{
  cleanup();client.clear();console.log('SUMMARY',results.length,results.filter(x=>x.status==='PASS').length,'PASS');
- fs.writeFileSync(uiMode?'ui-v2-results.json':'component-results.json',JSON.stringify({node:process.version,method:'jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser',results:results.sort((a,b)=>a.id.localeCompare(b.id)),bench},null,2));
+ fs.writeFileSync(v3?'ui-v3-results.json':uiMode?'ui-v2-results.json':'component-results.json',JSON.stringify({node:process.version,method:'jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser',results:results.sort((a,b)=>a.id.localeCompare(b.id)),bench},null,2));
  process.exitCode=results.some(x=>x.status==='FAIL')?1:0;
 }).catch(e=>{console.error(e.stack,document.body.textContent.slice(0,600),log);process.exitCode=2}).finally(()=>{w.close();process.exit(process.exitCode||0)});
