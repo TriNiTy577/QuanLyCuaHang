@@ -7,6 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
+        'border-color': 'var(--border-color)',
         primary: {
           50: '#EFF6FF',
           100: '#DBEAFE',
@@ -66,6 +67,7 @@ export default {
           700: '#374151',
           800: '#1F2937',
           900: '#111827',
+          950: '#030712',
         },
       },
       fontFamily: {

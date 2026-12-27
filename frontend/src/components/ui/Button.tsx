@@ -30,14 +30,14 @@ const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
-    { className, variant = 'default', size = 'default', asChild = false, loading = false, ...props },
+    { className, variant = 'default', size = 'default', asChild = false, loading = false, disabled, ...props },
     ref
   ) => {
     const Comp = asChild ? Slot : 'button';
     return (
       <Comp
         ref={ref}
-        disabled={loading || props.disabled}
+        disabled={loading || disabled}
         className={cn(
           'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed',
           VARIANT_CLASSES[variant],

@@ -3,8 +3,8 @@ import babel from '@rolldown/plugin-babel';
 import { defineConfig } from 'vite';
 import path from 'path';
 
-export default defineConfig({
-  base: './',
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/taphoa/' : '/',
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),
@@ -27,4 +27,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

@@ -23,7 +23,12 @@ $DistDir = Join-Path $ProjectRoot "frontend\dist"
 if (-not (Test-Path (Join-Path $DistDir "index.html"))) {
     Write-Host "[1/4] Đang build Frontend (Vite)..." -ForegroundColor Yellow
     Push-Location (Join-Path $ProjectRoot "frontend")
+    if (-not (Test-Path 'node_modules')) {
+        & npm.cmd ci
+        if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'npm ci failed' }
+    }
     & npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'npm run build failed' }
     Pop-Location
 } else {
     Write-Host "[1/4] Frontend dist đã sẵn sàng." -ForegroundColor Green
@@ -56,7 +61,12 @@ New-Item -ItemType Directory -Force -Path (Join-Path $TargetDir "backend\storage
 # 3. Tạo .htaccess thống nhất cho Apache (định tuyến /api/v1 và SPA React)
 Write-Host "[3/4] Đang cấu hình Apache .htaccess ..." -ForegroundColor Yellow
 $Htaccess = @"
+Options -Indexes
 RewriteEngine On
+RewriteRule ^(?:backend/(?:src|tests|storage)|database|sample-data|docs)(?:/|$) - [F,L,NC]
+<FilesMatch "(?i)^(?:\..*|.*\.(?:sql|md|log|ini|bak|ps1))$">
+    Require all denied
+</FilesMatch>
 
 # Chuyển mọi yêu cầu /api/v1/* vào PHP Front Controller
 RewriteRule ^api/v1(/.*)?$ backend/public/index.php [QSA,L]
@@ -79,7 +89,9 @@ Write-Host "[4/4] Đang chạy migration & seed demo vào MariaDB..." -Foregroun
 $migrateArgs = @((Join-Path $TargetDir "database\migrate.php"))
 if ($FreshDb) { $migrateArgs += "--fresh" }
 & $PhpExe @migrateArgs
+if ($LASTEXITCODE -ne 0) { throw "Migration failed" }
 & $PhpExe (Join-Path $TargetDir "database\seed_demo.php")
+if ($LASTEXITCODE -ne 0) { throw "Seed failed" }
 
 Write-Host ""
 Write-Host "=== HOÀN TẤT TRIỂN KHAI ===" -ForegroundColor Green
