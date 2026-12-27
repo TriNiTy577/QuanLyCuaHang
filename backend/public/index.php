@@ -34,6 +34,9 @@ use App\Common\Jwt;
 use App\Common\Request;
 use App\Common\Response;
 use App\Common\Router;
+use App\Common\Cache;
+use App\Common\RateLimiter;
+use App\Common\SecurityHelper;
 use App\Inventory\InventoryService;
 use App\Inventory\StockAdjustmentService;
 use App\Payment\PaymentService;
@@ -44,14 +47,36 @@ use App\User\UserService;
 
 Env::load(dirname(__DIR__, 2) . '/.env');
 
-if (isset($_SERVER['HTTP_ORIGIN']) && str_starts_with($_SERVER['HTTP_ORIGIN'], 'http://localhost')) {
-    header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
+SecurityHelper::applyHeaders();
+
+$origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+if ($origin !== '' && SecurityHelper::isAllowedLocalOrigin($origin)) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    header('Vary: Origin');
     header('Access-Control-Allow-Credentials: true');
     header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
     header('Access-Control-Allow-Headers: Content-Type, X-Webhook-Signature');
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
         http_response_code(204);
         exit;
+    }
+}
+
+if (strtolower((string)(getenv('RATE_LIMIT_ENABLED') ?: 'true')) !== 'false') {
+    $limiter = new RateLimiter();
+    $reqPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+    $isLogin = str_ends_with($reqPath, '/auth/login');
+    $rl = $limiter->attempt(
+        ($isLogin ? 'login:' : 'api:') . RateLimiter::clientIp(),
+        $isLogin ? 15 : 240,
+        60
+    );
+    if (!$rl['allowed']) {
+        Response::error(
+            429,
+            'TOO_MANY_REQUESTS',
+            'Bạn thao tác quá nhanh, vui lòng thử lại sau ' . $rl['retry_after'] . ' giây.'
+        );
     }
 }
 
@@ -71,7 +96,28 @@ try {
     $payments   = new PaymentService($pdo, $inventory, $sales, $audit);
     $reports    = new AlertAndReportService($pdo, $inventory);
 
+    $cache = new Cache();
     $router = new Router();
+    $router->add('GET', '/categories', function (Request $req) use ($auth, $categories, $cache) {
+    $auth->requireRoles($req, ['OWNER', 'CASHIER', 'WAREHOUSE']);
+    $data = $cache->remember('categories:all', 300, fn() => $categories->listAll(), ['categories']);
+    Cache::handleEtag($data, 60);
+    Response::json($data);
+});
+
+$router->add('POST', '/categories', function (Request $req) use ($auth, $categories, $cache) {
+    $auth->requireRoles($req, ['OWNER']);
+    $res = $categories->create($req->body);
+    $cache->invalidateTags(['categories', 'skus']);
+    Response::json($res, 201);
+});
+
+$router->add('PATCH', '/categories/{id}', function (Request $req) use ($auth, $categories, $cache) {
+    $auth->requireRoles($req, ['OWNER']);
+    $res = $categories->update($req->paramInt('id'), $req->body);
+    $cache->invalidateTags(['categories', 'skus', 'alerts']);
+    Response::json($res);
+});
 
     // --- HEALTH ---
     $router->add('GET', '/health', fn() => Response::json(['status' => 'ok', 'time' => date('c')]));

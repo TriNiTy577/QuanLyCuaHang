@@ -464,7 +464,11 @@ final class AlertAndReportService
         fwrite($fp, "\xEF\xBB\xBF");
         fputcsv($fp, $headers);
         foreach ($rows as $row) {
-            fputcsv($fp, $row);
+            $safeRow = array_map(
+                static fn($cell) => is_string($cell) ? \App\Common\SecurityHelper::sanitizeCsvCell($cell) : $cell,
+                $row
+            );
+            fputcsv($fp, $safeRow);
         }
         rewind($fp);
         $csv = (string)stream_get_contents($fp);
@@ -472,16 +476,13 @@ final class AlertAndReportService
         return $csv;
     }
 
-    /**
-     * @param string[] $headers
-     * @param array<int, array<int, scalar|null>> $rows
-     */
     public static function sendCsvDownload(string $filename, array $headers, array $rows): void
     {
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename($filename)) ?: 'report.csv';
         $csv = self::formatCsvWithBom($headers, $rows);
         http_response_code(200);
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Disposition: attachment; filename="' . $safeName . '"');
         echo $csv;
         exit;
     }
