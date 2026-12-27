@@ -15,8 +15,8 @@ export const CACHE_TIERS = {
 
 export const QueryProvider = ({ children }: { children: ReactNode }) => {
   const [queryClient] = useState(
-    () =>
-      new QueryClient({
+    () => {
+      const client = new QueryClient({
         defaultOptions: {
           queries: {
             staleTime: CACHE_TIERS.STANDARD,
@@ -26,7 +26,13 @@ export const QueryProvider = ({ children }: { children: ReactNode }) => {
             refetchOnReconnect: true,
           },
         },
-      })
+      });
+      client.setQueryDefaults(['categories'], { staleTime: CACHE_TIERS.STATIC });
+      for (const prefix of ['inventory', 'qr-exceptions', 'shifts', 'orders', 'alerts', 'dashboard-summary']) {
+        client.setQueryDefaults([prefix], { staleTime: CACHE_TIERS.REALTIME });
+      }
+      return client;
+    }
   );
 
   return (
