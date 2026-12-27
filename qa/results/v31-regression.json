@@ -1,0 +1,501 @@
+{
+  "node": "v24.24.0",
+  "method": "jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser",
+  "results": [
+    {
+      "id": "F01",
+      "title": "Button nhận className",
+      "status": "PASS",
+      "details": [
+        "w-full",
+        "h-11"
+      ]
+    },
+    {
+      "id": "F02",
+      "title": "Chặn form đăng nhập trống",
+      "status": "PASS",
+      "details": {
+        "alerts": 2,
+        "requests": 0
+      }
+    },
+    {
+      "id": "F03",
+      "title": "CASHIER đăng nhập từ /reports",
+      "status": "PASS",
+      "details": "/pos"
+    },
+    {
+      "id": "F04",
+      "title": "OWNER vào /pos theo mục 5 DESIGN_SYSTEM",
+      "status": "FAIL",
+      "details": "Không có quyền thực hiện thao tác này"
+    },
+    {
+      "id": "F05",
+      "title": "WAREHOUSE bị chặn /pos",
+      "status": "PASS",
+      "details": "Không có quyền thực hiện thao tác này"
+    },
+    {
+      "id": "F06",
+      "title": "CASHIER bị chặn /reports",
+      "status": "PASS",
+      "details": "Không có quyền thực hiện thao tác này"
+    },
+    {
+      "id": "F07",
+      "title": "Đăng xuất xóa dữ liệu ca và danh sách SKU đã lưu",
+      "status": "PASS",
+      "details": {
+        "keysBefore": 4,
+        "keysAfter": 2,
+        "withDataAfter": 0
+      }
+    },
+    {
+      "id": "F08",
+      "title": "Chưa mở ca thì khóa quét và hiện form",
+      "status": "PASS",
+      "details": {
+        "status": 404,
+        "inputDisabled": true
+      }
+    },
+    {
+      "id": "F09",
+      "title": "Sau mở ca cho phép quét",
+      "status": "PASS",
+      "details": {
+        "requests": 1
+      }
+    },
+    {
+      "id": "F10",
+      "title": "Tự focus sau tải ca đang mở",
+      "status": "PASS",
+      "details": "barcodeInput"
+    },
+    {
+      "id": "F11",
+      "title": "F2 đặt con trỏ vào ô mã vạch",
+      "status": "PASS",
+      "details": "barcodeInput"
+    },
+    {
+      "id": "F12",
+      "title": "Gõ nhanh bốn lần chỉ tìm từ cuối",
+      "status": "PASS",
+      "details": [
+        {
+          "method": "get",
+          "url": "/skus",
+          "query": "Sua1",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "F13",
+      "title": "Enter trước debounce dùng mã mới",
+      "status": "PASS",
+      "details": {
+        "code": "8931234567890",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "F14",
+      "title": "Tăng số lượng, cập nhật thành tiền",
+      "status": "PASS",
+      "details": {
+        "qty": 2,
+        "total": 30000
+      }
+    },
+    {
+      "id": "F15",
+      "title": "Khóa xác nhận khi tiền thiếu",
+      "status": "PASS",
+      "details": {
+        "due": 30000,
+        "given": 20000,
+        "disabled": true
+      }
+    },
+    {
+      "id": "F16",
+      "title": "Tính tiền thừa và cho phép xác nhận",
+      "status": "PASS",
+      "details": {
+        "due": 30000,
+        "given": 50000,
+        "changeShown": true
+      }
+    },
+    {
+      "id": "F17",
+      "title": "Esc đóng form và giữ giỏ",
+      "status": "PASS",
+      "details": {
+        "cart": true
+      }
+    },
+    {
+      "id": "F18",
+      "title": "F9 gửi đúng tiền và dọn giỏ",
+      "status": "PASS",
+      "details": [
+        {
+          "method": "post",
+          "url": "/orders/1/payments/cash",
+          "query": "",
+          "cash": 50000,
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "F19",
+      "title": "Tìm lại SKU sau thanh toán lấy tồn mới",
+      "status": "PASS",
+      "details": {
+        "requests": 2,
+        "stock": 18
+      }
+    },
+    {
+      "id": "F20",
+      "title": "Hủy QR thành công giữ giỏ nháp",
+      "status": "PASS",
+      "details": {
+        "status": "DRAFT",
+        "cart": true
+      }
+    },
+    {
+      "id": "F21",
+      "title": "Hủy QR rồi chuyển tiền mặt",
+      "status": "PASS",
+      "details": {
+        "status": "DRAFT",
+        "cash": true
+      }
+    },
+    {
+      "id": "F22",
+      "title": "Đóng QR PENDING_REVIEW không giữ đơn cũ để sửa",
+      "status": "PASS",
+      "details": {
+        "status": "PENDING_REVIEW",
+        "cartStillEditable": false,
+        "last": {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 200
+        }
+      }
+    },
+    {
+      "id": "F23",
+      "title": "Đóng QR CANCELLED không giữ đơn cũ để sửa",
+      "status": "PASS",
+      "details": {
+        "status": "CANCELLED",
+        "cartStillEditable": false,
+        "last": {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 200
+        }
+      }
+    },
+    {
+      "id": "F24",
+      "title": "Đóng QR PAID không giữ đơn cũ để sửa",
+      "status": "PASS",
+      "details": {
+        "status": "PAID",
+        "cartStillEditable": false,
+        "last": {
+          "method": "get",
+          "url": "/shifts/current",
+          "query": "",
+          "status": 200
+        }
+      }
+    },
+    {
+      "id": "F25",
+      "title": "Hủy QR bị từ chối phải báo lỗi hoặc vẫn chờ",
+      "status": "PASS",
+      "details": {
+        "state": "AWAITING_QR",
+        "modal": true,
+        "cartEditable": true,
+        "http": 409
+      }
+    },
+    {
+      "id": "F26",
+      "title": "Bấm F9 hai lần khi chờ, chỉ gửi một yêu cầu",
+      "status": "PASS",
+      "details": [
+        {
+          "method": "post",
+          "url": "/orders/1/payments/cash",
+          "query": "",
+          "cash": 50000,
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "F27",
+      "title": "Đơn mới sau QR phải xóa tiền khách đưa",
+      "status": "PASS",
+      "details": {
+        "cashInput": ""
+      }
+    },
+    {
+      "id": "F28",
+      "title": "Hai lượt cùng 20 từ khóa trong một phút",
+      "status": "PASS",
+      "details": {
+        "first": {
+          "n": 20,
+          "avg": 218.3,
+          "p95": 230.1,
+          "requests": 20
+        },
+        "repeat": {
+          "n": 20,
+          "avg": 205.1,
+          "p95": 214.4,
+          "requests": 0
+        }
+      }
+    },
+    {
+      "id": "F29",
+      "title": "Danh mục 300 s, ca 15 s theo mô tả phân tầng",
+      "status": "PASS",
+      "details": {
+        "categories_ms": 300000,
+        "shift_ms": 15000
+      }
+    },
+    {
+      "id": "F30",
+      "title": "Tổng tồn bằng tổng số lượng lô",
+      "status": "PASS",
+      "details": {
+        "qtyOnHand": 12,
+        "reserved": 3,
+        "totalShown": "12",
+        "availableShown": "Tồn thấp 9"
+      }
+    },
+    {
+      "id": "F31",
+      "title": "Cảnh báo theo ngưỡng 15 ngày của nhóm",
+      "status": "PASS",
+      "details": {
+        "daysToExpiry": 10,
+        "nearExpiryDays": 15,
+        "shown": "Cận hạn"
+      }
+    },
+    {
+      "id": "F32",
+      "title": "F9 ở đơn sau phải hỏi tiền khi chưa nhập",
+      "status": "PASS",
+      "details": {
+        "cashRequests": [],
+        "modal": true
+      }
+    }
+  ],
+  "bench": {
+    "cold": [
+      {
+        "ms": 213.9,
+        "calls": 1
+      },
+      {
+        "ms": 220.9,
+        "calls": 1
+      },
+      {
+        "ms": 216.2,
+        "calls": 1
+      },
+      {
+        "ms": 223.4,
+        "calls": 1
+      },
+      {
+        "ms": 213.9,
+        "calls": 1
+      },
+      {
+        "ms": 214.3,
+        "calls": 1
+      },
+      {
+        "ms": 219.4,
+        "calls": 1
+      },
+      {
+        "ms": 215.1,
+        "calls": 1
+      },
+      {
+        "ms": 216.9,
+        "calls": 1
+      },
+      {
+        "ms": 213.4,
+        "calls": 1
+      },
+      {
+        "ms": 217.4,
+        "calls": 1
+      },
+      {
+        "ms": 231.7,
+        "calls": 1
+      },
+      {
+        "ms": 219.1,
+        "calls": 1
+      },
+      {
+        "ms": 220.6,
+        "calls": 1
+      },
+      {
+        "ms": 213.6,
+        "calls": 1
+      },
+      {
+        "ms": 230.1,
+        "calls": 1
+      },
+      {
+        "ms": 217.1,
+        "calls": 1
+      },
+      {
+        "ms": 214.7,
+        "calls": 1
+      },
+      {
+        "ms": 220.7,
+        "calls": 1
+      },
+      {
+        "ms": 212.6,
+        "calls": 1
+      }
+    ],
+    "warm": [
+      {
+        "ms": 199.4,
+        "calls": 0
+      },
+      {
+        "ms": 204,
+        "calls": 0
+      },
+      {
+        "ms": 202.2,
+        "calls": 0
+      },
+      {
+        "ms": 199.7,
+        "calls": 0
+      },
+      {
+        "ms": 204.8,
+        "calls": 0
+      },
+      {
+        "ms": 208,
+        "calls": 0
+      },
+      {
+        "ms": 200.1,
+        "calls": 0
+      },
+      {
+        "ms": 214.9,
+        "calls": 0
+      },
+      {
+        "ms": 208.2,
+        "calls": 0
+      },
+      {
+        "ms": 207.5,
+        "calls": 0
+      },
+      {
+        "ms": 202.6,
+        "calls": 0
+      },
+      {
+        "ms": 209,
+        "calls": 0
+      },
+      {
+        "ms": 205.2,
+        "calls": 0
+      },
+      {
+        "ms": 202.4,
+        "calls": 0
+      },
+      {
+        "ms": 199.4,
+        "calls": 0
+      },
+      {
+        "ms": 214.4,
+        "calls": 0
+      },
+      {
+        "ms": 203.2,
+        "calls": 0
+      },
+      {
+        "ms": 202.2,
+        "calls": 0
+      },
+      {
+        "ms": 207.2,
+        "calls": 0
+      },
+      {
+        "ms": 207.8,
+        "calls": 0
+      }
+    ],
+    "first": {
+      "n": 20,
+      "avg": 218.3,
+      "p95": 230.1,
+      "requests": 20
+    },
+    "repeat": {
+      "n": 20,
+      "avg": 205.1,
+      "p95": 214.4,
+      "requests": 0
+    }
+  }
+}

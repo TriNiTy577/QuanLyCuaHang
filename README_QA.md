@@ -2,6 +2,10 @@
 
 Gói mã nguồn dựa trên bản test, chỉ dùng cho demo nội bộ. Hai tệp gốc gửi lên được giữ nguyên. Gói không kèm node_modules của Windows hay dist cũ. Sau khi giải nén, mở PowerShell ở thư mục có tệp này, bên ngoài htdocs.
 
+## Cập nhật 3.1
+
+Xem [Bố cục quầy và chín kịch bản mới](docs/UI_V3_1.md). Phần này cập nhật số sản phẩm mỗi trang, cách hiển thị giỏ trống và kết quả hồi quy.
+
 ## Cập nhật giao diện lần 3
 
 Xem [Báo cáo v3 và cách thử](docs/UI_V3.md) để kiểm tra quầy bán hàng, giỏ treo, thu tiền, tổng quan và báo cáo. Phần này có thêm 16 kịch bản và kết quả chạy lại các bộ kiểm thử trước.
