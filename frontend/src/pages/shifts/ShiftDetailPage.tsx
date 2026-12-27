@@ -232,9 +232,9 @@ export const ShiftDetailPage = () => {
           <div className="space-y-1">
             <p className="text-sm text-surface-500">Trạng thái</p>
             <div>
-              {shift.status === 'OPEN' && <Badge variant="warning" className="whitespace-nowrap">Đang mở</Badge>}
-              {shift.status === 'CLOSED' && <Badge variant="success" className="whitespace-nowrap">Đã đóng</Badge>}
-              {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt (Lệch quỹ)</Badge>}
+              {shift.status === 'OPEN' && <Badge variant="success" className="whitespace-nowrap">Đang mở</Badge>}
+              {shift.status === 'CLOSED' && <Badge variant="outline" className="whitespace-nowrap">Đã đóng</Badge>}
+              {shift.status === 'PENDING_APPROVAL' && <Badge variant="warning" className="whitespace-nowrap">Chờ duyệt (Lệch quỹ)</Badge>}
             </div>
           </div>
         </CardContent>

@@ -195,10 +195,10 @@ export const SkusPage = () => {
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-surface-900">{sku.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="min-w-0 break-words font-medium text-surface-900">{sku.name}</span>
                           {sku.hasExpiry && (
-                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 bg-amber-50 text-amber-700 whitespace-nowrap">
+                            <Badge variant="outline" className="shrink-0 text-[10px] px-1.5 py-0 border-amber-300 bg-amber-50 text-amber-700 whitespace-nowrap">
                               HSD
                             </Badge>
                           )}

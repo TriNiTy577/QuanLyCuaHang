@@ -137,9 +137,9 @@ export const ShiftsPage = () => {
                       )}
                     </TableCell>
                     <TableCell className="text-center">
-                      {shift.status === 'OPEN' && <Badge variant="warning" className="whitespace-nowrap">Đang mở</Badge>}
-                      {shift.status === 'CLOSED' && <Badge variant="success" className="whitespace-nowrap">Đã đóng</Badge>}
-                      {shift.status === 'PENDING_APPROVAL' && <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt</Badge>}
+                      {shift.status === 'OPEN' && <Badge variant="success" className="whitespace-nowrap">Đang mở</Badge>}
+                      {shift.status === 'CLOSED' && <Badge variant="outline" className="whitespace-nowrap">Đã đóng</Badge>}
+                      {shift.status === 'PENDING_APPROVAL' && <Badge variant="warning" className="whitespace-nowrap">Chờ duyệt</Badge>}
                     </TableCell>
                     <TableCell className="text-right">
                       <Link to={`/shifts/${shift.id}`}>

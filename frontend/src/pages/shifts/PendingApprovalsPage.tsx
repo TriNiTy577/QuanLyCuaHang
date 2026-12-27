@@ -109,7 +109,7 @@ export const PendingApprovalsPage = () => {
                       )}
                     </TableCell>
                     <TableCell className="text-center">
-                      <Badge variant="danger" className="whitespace-nowrap">Chờ duyệt</Badge>
+                      <Badge variant="warning" className="whitespace-nowrap">Chờ duyệt</Badge>
                     </TableCell>
                     <TableCell className="text-right flex items-center justify-end gap-2">
                       <Link to={`/shifts/${shift.id}`}>

@@ -63,7 +63,7 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: 'Bán hàng',
+    label: 'Vận hành',
     items: [
       { name: 'Tổng quan', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] },
       { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['CASHIER'] },

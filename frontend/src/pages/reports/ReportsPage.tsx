@@ -6,7 +6,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { formatCurrency, formatDateTime } from '@/utils/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/utils/format';
 import {
   useRevenueReport,
   useQrReconciliationReport,
@@ -113,7 +113,7 @@ export const ReportsPage = () => {
                   ) : (
                     revQ.data!.items.map((r) => (
                       <TableRow key={r.period}>
-                        <TableCell className="font-medium">{r.period}</TableCell>
+                        <TableCell className="font-medium">{group === 'day' ? formatDate(r.period) : r.period}</TableCell>
                         <TableCell className="text-right tabular-nums">{r.order_count}</TableCell>
                         <TableCell className="text-right tabular-nums text-success-700">{formatCurrency(r.cash_total)}</TableCell>
                         <TableCell className="text-right tabular-nums text-primary-700">{formatCurrency(r.qr_total)}</TableCell>

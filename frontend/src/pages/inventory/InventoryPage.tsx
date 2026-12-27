@@ -304,7 +304,10 @@ export const InventoryPage = () => {
                           <TableCell className="text-right font-medium text-surface-900">{item.totalQty}</TableCell>
                           <TableCell className="text-right font-medium">
                             {lowStockIds.has(item.skuId) ? (
-                              <span className="text-danger-700 whitespace-nowrap"><span className="text-xs mr-1">Tồn thấp</span> {item.availableQty}</span>
+                              <span className="inline-flex items-center justify-end gap-2 whitespace-nowrap text-danger-700">
+                                <span className="rounded bg-danger-50 px-1.5 py-0.5 text-xs font-medium">Tồn thấp</span>{' '}
+                                <span className="min-w-[2ch] tabular-nums">{item.availableQty}</span>
+                              </span>
                             ) : <span className="text-primary-700">{item.availableQty}</span>}
                           </TableCell>
                           <TableCell>
