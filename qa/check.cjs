@@ -48,11 +48,21 @@ function check(id,title,ok,details){
 }
 const user=role=>({user_id:1,username:role.toLowerCase(),full_name:'Demo '+role,roles:[role],status:'ACTIVE'});
 const sku=q=>({sku_id:7,sku_name:'Sữa mẫu '+q,unit:'hộp',barcode:'8931234567890',price:15000,status:'ACTIVE',category_id:1,available_qty:db.stock});
-const order=()=>db.example && db.qty>0 ? {
+const originalOrder=()=>db.example && db.qty>0 ? {
   order_id:db.id,ref_code:'HD'+db.id,shift_id:5,status:db.status,total_amount:185000,
   items:[{...sku('Chổi'),order_item_id:101,unit_price:35000,quantity:1,line_total:35000},
     {...sku('Gạo'),sku_id:8,order_item_id:102,unit_price:150000,quantity:1,line_total:150000}]
 } : ({order_id:db.id,ref_code:'HD'+db.id,shift_id:5,status:db.status,total_amount:db.qty*15000,items:db.qty?[{...sku(''),order_item_id:99,unit_price:15000,quantity:db.qty,line_total:db.qty*15000}]:[]});
+const order=()=>{
+ const raw=originalOrder();
+ if(!db.v4)return raw;
+ const total=raw.total_amount-(db.discount||0);
+ return {...raw,total_amount:total,cashier_name:'Nguyễn Kiểm Thử',created_at:'2026-12-27T03:35:00Z',
+  discount_amount:db.discount||0,items:raw.items.map((i)=>({...i,batches:[
+    {batch_id:13,quantity:1,expiry_date:'2027-01-08'},
+    ...(i.quantity>1?[{batch_id:15,quantity:i.quantity-1,expiry_date:'2027-02-01'}]:[])]})),
+  payment:db.status==='PAID'?{method:'CASH',amount:total,cash_given:50000,change_amount:50000-total,status:'SUCCESS'}:null};
+};
 function reset(role='CASHIER'){
  cleanup();client?.clear();log=[];db={id:0,qty:0,opened:true,status:'DRAFT',next:'AWAITING_QR',stock:20,delay:0,cashDelay:0};
  useAuthStore.getState().setUser({id:1,username:role.toLowerCase(),fullName:'Demo '+role,roles:[role],status:'ACTIVE'});
@@ -64,6 +74,7 @@ apiClient.defaults.adapter=async config=>{
  const reject=(code)=>{throw Object.assign(new Error(code),{response:reply({code,message:code},409)})};
  if(url==='/auth/login')return reply(user('CASHIER'));
  if(url==='/auth/logout')return reply({},204);
+ if(url==='/shifts/5')return reply({shift_id:5,cashier_id:2,cashier_name:'Nguyễn Kiểm Thử',status:'OPEN',opening_cash:50000});
  if(url==='/shifts/open')db.opened=true;
  if(url==='/shifts/current'||url==='/shifts/open'){
   if(!db.opened)throw Object.assign(new Error('SHIFT_NOT_OPEN'),{response:reply({code:'SHIFT_NOT_OPEN'},404)});
@@ -108,13 +119,19 @@ apiClient.defaults.adapter=async config=>{
  }
  if(url==='/orders' && config.method==='get'){
    r.shift_id=config.params?.shift_id;
+   if(db.v4 && db.status==='PAID')return reply({items:[{order_id:db.id,ref_code:'HD'+db.id,shift_id:5,
+     total_amount:order().total_amount,created_at:'2026-12-27T03:35:00Z',status:'PAID',payment_method:'CASH'}]});
    if(db.pair)return reply({items:[{...order(),created_at:'2026-12-27T03:35:00Z'},
     {...order(),order_id:2,ref_code:'HD2',status:'DRAFT',created_at:'2026-12-27T03:37:00Z'}]});
    return reply({items:[order(),{...order(),shift_id:6,ref_code:'OTHER'},{...order(),status:'PAID',ref_code:'PAID'},{...order(),total_amount:0,ref_code:'EMPTY'}]});
  }
- if(url==='/orders'){db.id++;db.qty=0;db.status='DRAFT';return reply(order(),201)}
+ if(url==='/orders'){db.discount=0;db.id++;db.qty=0;db.status='DRAFT';return reply(order(),201)}
+ if(db.v4 && url.includes('/payments/') && url.startsWith('/orders/')){
+   r.expected=data.expected_total;
+   if(r.expected!==order().total_amount)reject('ORDER_CHANGED');
+ }
  if(url.endsWith('/payments/qr')){
-  db.status='AWAITING_QR';return reply({payment_id:999,order_id:db.id,ref_code:'HD'+db.id,amount:db.qty*15000,qr_content:'DEMO',expires_at:new Date(Date.now()+300000).toISOString(),status:'PENDING',order_status:db.status},201);
+  db.status='AWAITING_QR';return reply({payment_id:999,order_id:db.id,ref_code:'HD'+db.id,amount:db.v4?order().total_amount:db.qty*15000,qr_content:'DEMO',expires_at:new Date(Date.now()+300000).toISOString(),status:'PENDING',order_status:db.status},201);
  }
  if(url==='/payments/999/cancel'){
   if(db.next==='CANCEL_ERROR')reject('INVALID_STATE');
@@ -123,6 +140,12 @@ apiClient.defaults.adapter=async config=>{
  if(url.startsWith('/orders/')){
   if(config.method==='get'){db.status=db.next;return reply(order())}
   if(db.status!=='DRAFT')reject('ORDER_NOT_PAYABLE');
+  if(url.endsWith('/discount')){
+   r.discount=data.discount_amount;r.expected=data.expected_total;
+   if(db.conflict || config.method!=='patch' || r.expected!==order().total_amount)reject('ORDER_CHANGED');
+   db.discount=r.discount;
+  }
+  if(url.includes('/items'))db.discount=0;
   if(url.endsWith('/items')){r.item=data;db.qty+=data.quantity}
   if(url.endsWith('/items/99'))db.qty=data.quantity||0;
   if(url.endsWith('/payments/cash')){
@@ -394,11 +417,68 @@ async function runPicker(){
  check('P09','Xóa dòng cuối trả giỏ về hướng dẫn, khóa thanh toán',!el('.till-cart-body table') &&
   btn('Thu tiền mặt (F9)').disabled && btn('Thanh toán QR').disabled && !count('/payments/cash'),order().textContent);
 }
+async function runV4(){
+ const text=()=>document.body.textContent;
+ const bill=()=>el('.till-checkout')?.textContent||'';
+ const popup=()=>el('[role=dialog]')?.textContent||'';
+ const open=async()=>{click(btn('Giảm giá'));await wait(()=>el('#discountAmount'))};
+ const apply=async amount=>{await open();change(el('#discountAmount'),String(amount));click(btn('Áp dụng'));await wait(()=>!el('#discountAmount'));await tick(65)};
+ reset('OWNER');db.v4=true;db.opened=false;await router.navigate('/pos');mount(h(RouterProvider,{router}));
+ await wait(()=>el('#openingCash'));
+ click(all('[role=dialog] button').find(x=>x.textContent.includes('Hủy')));await tick();
+ check('D16','Đóng hộp mở ca cho phép rời quầy, vẫn khóa quét',!el('#openingCash') && el('#barcodeInput').disabled && !count('/shifts/open'),log);
+ click(btn('Mở ca ngay'));await wait(()=>el('#openingCash'));fireEvent.submit(el('#openingCash').closest('form'));
+ await wait(()=>el('#barcodeInput')&&!el('#barcodeInput').disabled);await tick();
+ check('D01','OWNER có lối vào POS, khóa giảm khi rỗng',!!el('a[href="/pos"]') && btn('Giảm giá').disabled,db.qty);
+ await scan();click(el('[aria-label="Tăng số lượng"]'));await wait(()=>text().includes('2 sp'));
+ const lots=el('tbody').textContent;
+ check('D02','Hai lô dự kiến đúng ngày và số lượng',lots.includes('Dự kiến Lô #13 × 1 · HSD 08/01/2027 / Lô #15 × 1'),lots);
+ await open();
+ for(const value of ['-1','1.5','30000','30001']){
+  change(el('#discountAmount'),value);
+  if(!btn('Áp dụng').disabled)throw Error('invalid discount accepted: '+value);
+ }
+ key('F9');check('D03','Chặn số âm, thập phân, bằng hoặc vượt tổng và F9 trong hộp thoại',!!el('[role=alert]')&&!el('#cashInput')&&!count('/discount'),popup());
+ change(el('#discountAmount'),'5000');click(btn('Áp dụng'));await wait(()=>!el('#discountAmount'));
+ check('D04','Giảm 5.000 từ 30.000 còn 25.000',bill().includes('25.000') && bill().includes('Giảm 5.000')&&log.find(r=>r.discount)?.expected===30000,bill());
+ click(btn('Treo giỏ'));await wait(()=>!el('tbody'));db.next='DRAFT';click(btn('Giỏ treo'));await wait(()=>btn('Mở giỏ'));click(btn('Mở giỏ'));
+ await wait(()=>el('tbody'));await tick(70);
+ check('D05','Mở giỏ lấy đúng mức giảm đã lưu',bill().includes('25.000') && bill().includes('Giảm 5.000'),bill());
+ await open();click(btn('Bỏ giảm giá'));await wait(()=>!el('#discountAmount'));
+ check('D06','Bỏ giảm trả về giá gốc',db.discount===0&&bill().includes('30.000')&&!bill().includes('Giảm 5.000'),bill());
+ await apply(5000);change(el('#posCashGiven'),'50000');click(el('[aria-label="Tăng số lượng"]'));await wait(()=>text().includes('3 sp'));
+ check('D07','Đổi số lượng bỏ mức giảm và xóa tiền nhập cũ',bill().includes('45.000')&&el('#posCashGiven').value===''&&!db.discount,bill());
+ db.conflict=true;await open();change(el('#discountAmount'),'6000');click(btn('Áp dụng'));await wait(()=>popup().includes('ORDER_CHANGED'));
+ check('D08','Giữ nguyên tổng khi API báo xung đột',bill().includes('45.000')&&!db.discount,popup());
+ db.conflict=false;change(el('#discountAmount'),'5000');click(btn('Áp dụng'));await wait(()=>!el('#discountAmount'));await tick(65);
+ change(el('#posCashGiven'),'50000');
+ check('D09','Tiền thừa tính theo tổng 40.000',bill().includes('10.000')&&bill().includes('40.000'),bill());
+ key('F9');await wait(()=>db.status==='PAID'&&!!el('.print-area'));
+ const receipt=el('.print-area').textContent;
+ check('D10','OWNER thu tiền và in đủ tạm tính, giảm, thực thu, tiền thừa',
+  log.some(r=>r.cash===50000&&r.expected===40000)&&['45.000','5.000','40.000','10.000','Giảm giá'].every(x=>receipt.includes(x)),receipt);
+ await pos();db.v4=true;await scan();await apply(3000);click(btn('Thanh toán QR'));await wait(()=>btn('Hủy QR'));
+ check('D11','QR dùng số tiền sau giảm',popup().includes('12.000')&&log.some(r=>r.expected===12000 && r.url.endsWith('/payments/qr')),popup());
+ click(btn('Hủy QR'));await wait(()=>!el('[role=dialog]'));
+ check('D12','Hủy QR giữ nguyên giảm giá trên đơn nháp',bill().includes('12.000')&&db.status==='DRAFT',bill());
+ reset('OWNER');Object.assign(db,{v4:true,id:77,qty:2,discount:5000,next:'PAID',status:'PAID'});
+ await router.navigate('/shifts/5');mount(h(RouterProvider,{router}));await wait(()=>el('a[href="/pos/order/77"]'));
+ const row=el('a[href="/pos/order/77"]').closest('tr').textContent;
+ check('D13','Danh sách ca đọc dữ liệu API, chủ không đóng ca người khác',row.includes('25.000')&&row.includes('Tiền mặt')&&!btn('Xác nhận Đóng ca'),row);
+ let prints=0;w.print=()=>{prints++};
+ click(el('a[href="/pos/order/77"]'));await wait(()=>btn('In hóa đơn'));click(btn('In hóa đơn'));
+ const detail=el('.print-area').textContent;
+ check('D14','Chi tiết đã trả hiển thị lô xuất thực, người bán, tổng tiền và in',prints===1 &&
+  ['Nguyễn Kiểm Thử','HD77','Đã xuất Lô #13','25.000','Giảm giá'].every(x=>detail.includes(x)),detail);
+ db.next='DRAFT';db.id=78;await router.navigate('/pos/order/78');await wait(()=>text().includes('Đơn hàng HD78'));
+ check('D15','Đơn nháp không hiển thị đã thanh toán và không cho in',!btn('In hóa đơn')&&!text().includes('Đã thanh toán')&&text().includes('Giỏ nháp'),el('.print-area').textContent);
+}
+const v4=process.argv.includes('--v4');
 const picker=process.argv.includes('--picker');
 const v3=process.argv.includes('--ui-v3');
 const uiMode=process.argv.includes('--ui-v2');
-(picker ? runPicker() : v3 ? runV3() : uiMode ? runUi() : run()).then(()=>{
+(v4 ? runV4() : picker ? runPicker() : v3 ? runV3() : uiMode ? runUi() : run()).then(()=>{
  cleanup();client.clear();console.log('SUMMARY',results.length,results.filter(x=>x.status==='PASS').length,'PASS');
- fs.writeFileSync(picker?'picker-results.json':v3?'ui-v3-results.json':uiMode?'ui-v2-results.json':'component-results.json',JSON.stringify({node:process.version,method:'jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser',results:results.sort((a,b)=>a.id.localeCompare(b.id)),bench},null,2));
+ fs.writeFileSync(v4?'v4-results.json':picker?'picker-results.json':v3?'ui-v3-results.json':uiMode?'ui-v2-results.json':'component-results.json',JSON.stringify({node:process.version,method:'jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser',results:results.sort((a,b)=>a.id.localeCompare(b.id)),bench},null,2));
  process.exitCode=results.some(x=>x.status==='FAIL')?1:0;
 }).catch(e=>{console.error(e.stack,document.body.textContent.slice(0,600),log);process.exitCode=2}).finally(()=>{w.close();process.exit(process.exitCode||0)});
