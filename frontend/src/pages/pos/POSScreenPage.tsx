@@ -174,12 +174,20 @@ export const POSScreenPage = () => {
     setTimeout(() => barcodeInputRef.current?.focus(), 40);
   }, []);
 
+  const shiftId = currentShift?.id;
+  useEffect(() => {
+    if (shiftId && !openShiftModal) barcodeInputRef.current?.focus();
+  }, [shiftId, openShiftModal]);
+
+  const paymentBusy = useRef(false);
   const invalidateAfterSale = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['shifts'] });
     queryClient.invalidateQueries({ queryKey: ['inventory'] });
     queryClient.invalidateQueries({ queryKey: ['skus'] });
     queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     queryClient.invalidateQueries({ queryKey: ['alerts'] });
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['shift-orders'] });
   }, [queryClient]);
 
   const ensureDraftOrder = useCallback(async (): Promise<number | null> => {
@@ -193,6 +201,7 @@ export const POSScreenPage = () => {
     }
     try {
       const newOrder = await createOrderMutation.mutateAsync();
+      setCashGivenRaw('');
       setOrder(newOrder);
       return newOrder.id;
     } catch (error: unknown) {
@@ -315,7 +324,8 @@ export const POSScreenPage = () => {
 
   const handleConfirmCashPayment = useCallback(
     async (cashGiven: number) => {
-      if (!order || order.id <= 0 || cashGiven < totalAmount) return;
+      if (paymentBusy.current || !order || order.id <= 0 || cashGiven < totalAmount || qrModalData) return;
+      paymentBusy.current = true;
       const snapshotItems = [...orderItems];
       try {
         const paid = await payCashMutation.mutateAsync({ orderId: order.id, data: { cash_given: cashGiven } });
@@ -346,13 +356,16 @@ export const POSScreenPage = () => {
           description: error instanceof Error ? error.message : 'Lỗi thanh toán',
           variant: 'error',
         });
+      } finally {
+        paymentBusy.current = false;
       }
     },
-    [order, totalAmount, orderItems, payCashMutation, soundOn, invalidateAfterSale, toast, focusBarcode]
+    [order, qrModalData, totalAmount, orderItems, payCashMutation, soundOn, invalidateAfterSale, toast, focusBarcode]
   );
 
   const handleStartQrPayment = async () => {
-    if (!order || order.id <= 0 || orderItems.length === 0) return;
+    if (paymentBusy.current || !order || order.id <= 0 || orderItems.length === 0) return;
+    paymentBusy.current = true;
     try {
       const qrInit = await createQrMutation.mutateAsync(order.id);
       setQrModalData(qrInit);
@@ -363,6 +376,8 @@ export const POSScreenPage = () => {
         description: error instanceof Error ? error.message : 'Lỗi tạo QR',
         variant: 'error',
       });
+    } finally {
+      paymentBusy.current = false;
     }
   };
 
@@ -422,7 +437,7 @@ export const POSScreenPage = () => {
   // Phím tắt POS chuẩn: F2 focus ô quét, F9 thanh toán tiền mặt, Esc hủy/đóng
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isScannerOpen || isPaymentModalOpen || isCancelConfirmOpen || !!qrModalData || openShiftModal) return;
+      if (paymentBusy.current || isScannerOpen || isPaymentModalOpen || isCancelConfirmOpen || !!qrModalData || openShiftModal) return;
 
       if (e.key === 'F2') {
         e.preventDefault();
@@ -548,7 +563,7 @@ export const POSScreenPage = () => {
               </Button>
             </div>
 
-            {isDropdownOpen && debouncedQuery.length > 0 && searchResults.length > 0 && (
+            {isDropdownOpen && searchQuery.trim() === debouncedQuery && debouncedQuery.length > 0 && searchResults.length > 0 && (
               <div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-lg shadow-lg border border-surface-200 z-50 max-h-80 overflow-y-auto">
                 {searchResults.map((sku: Sku, idx: number) => (
                   <div
@@ -796,7 +811,7 @@ export const POSScreenPage = () => {
                       setIsPaymentModalOpen(true);
                     }
                   }}
-                  disabled={isCartEmpty || payCashMutation.isPending || (isCashEntered && cashGivenNumeric < totalAmount)}
+                  disabled={isCartEmpty || payCashMutation.isPending || createQrMutation.isPending || (isCashEntered && cashGivenNumeric < totalAmount)}
                 >
                   <BanknoteIcon className="h-5 w-5 mr-2" />
                   {payCashMutation.isPending ? 'Đang xử lý...' : 'Thu tiền mặt (F9)'}
@@ -806,7 +821,7 @@ export const POSScreenPage = () => {
                   type="button"
                   variant="outline"
                   className="w-full h-10 text-sm font-semibold border-primary-300 text-primary-700 hover:bg-primary-50"
-                  disabled={isCartEmpty || createQrMutation.isPending}
+                  disabled={isCartEmpty || createQrMutation.isPending || payCashMutation.isPending}
                   onClick={handleStartQrPayment}
                 >
                   <QrCodeIcon className="h-4 w-4 mr-2" />
@@ -914,7 +929,12 @@ export const POSScreenPage = () => {
       {/* Modal Thanh toán QR động (US-10 & US-11) */}
       <QrPaymentModal
         qrData={qrModalData}
-        onClose={() => {
+        onClose={(keepDraft) => {
+          if (!keepDraft) {
+            setOrder(null);
+            setCashGivenRaw('');
+            queryClient.setQueryData(['orders', 'current'], null);
+          }
           setQrModalData(null);
           invalidateAfterSale();
           focusBarcode();
@@ -930,10 +950,13 @@ export const POSScreenPage = () => {
             paidAt: new Date().toISOString(),
           });
           setOrder(null);
+          setCashGivenRaw('');
+          queryClient.setQueryData(['orders', 'current'], null);
           invalidateAfterSale();
         }}
         onSwitchToCash={() => {
           setQrModalData(null);
+          setCashGivenRaw('');
           setIsPaymentModalOpen(true);
         }}
         onPrint={() => window.print()}

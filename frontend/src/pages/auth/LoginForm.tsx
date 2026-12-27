@@ -44,7 +44,8 @@ const canAccessPath = (pathname: string, roles: Role[]): boolean => {
     '/alerts',
   ];
 
-  const cashierOwnerPaths = ['/pos', '/shifts'];
+  if (normalizedPath === '/pos') return roles.includes('CASHIER');
+  const cashierOwnerPaths = ['/pos/order', '/shifts'];
   const allRolesPaths = ['/inventory', '/skus'];
 
   if (ownerOnlyPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {

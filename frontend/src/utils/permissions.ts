@@ -40,7 +40,7 @@ export const canWrite = (
       return userRoles.includes('OWNER');
 
     case 'pos':
-      return userRoles.includes('OWNER') || userRoles.includes('CASHIER');
+      return userRoles.includes('CASHIER');
 
     default:
       return false;
@@ -72,7 +72,7 @@ export const canRead = (
       return userRoles.includes('OWNER') || userRoles.includes('CASHIER') || userRoles.includes('WAREHOUSE');
 
     case 'pos':
-      return userRoles.includes('OWNER') || userRoles.includes('CASHIER');
+      return userRoles.includes('CASHIER');
 
     default:
       return false;
