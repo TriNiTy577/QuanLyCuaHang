@@ -74,6 +74,7 @@ export const ShiftDetailPage = () => {
       const raw = response.data?.data ?? response.data;
       return transformBackendShift(raw);
     },
+    staleTime: 0,
     enabled: !!id && !isNaN(shiftId),
   });
 
@@ -84,6 +85,7 @@ export const ShiftDetailPage = () => {
       const { data } = await apiClient.get('/orders', { params: { shift_id: id } });
       return data.items || data.data || [];
     },
+    staleTime: 0,
     enabled: !!id && !isNaN(shiftId),
   });
 
@@ -284,7 +286,7 @@ export const ShiftDetailPage = () => {
               </div>
             </div>
 
-            {shift.status === 'OPEN' && (
+            {shift.status === 'OPEN' && shift.cashierId === user?.id && (
               <div className="space-y-4 pt-4 border-t border-surface-200">
                 <div className="space-y-2">
                   <Label htmlFor="countedCash">Nhập số tiền thực tế trong két đếm được *</Label>
@@ -463,17 +465,17 @@ export const ShiftDetailPage = () => {
                 </TableRow>
               ) : (
                 orders.map((order: any) => {
-                  const paymentMethod = order.payments?.[0]?.method as PaymentMethod | undefined;
+                  const paymentMethod = (order.payment_method ?? order.payments?.[0]?.method) as PaymentMethod | undefined;
                   const orderStatus = order.status as OrderStatus;
                   return (
-                    <TableRow key={order.id || order.orderId}>
+                    <TableRow key={order.order_id ?? order.id ?? order.orderId}>
                       <TableCell className="font-medium">
-                        <Link to={`/pos/order/${order.id || order.orderId}`} className="text-primary-600 hover:underline">
+                        <Link to={`/pos/order/${order.order_id ?? order.id ?? order.orderId}`} className="text-primary-600 hover:underline">
                           {order.refCode || order.ref_code}
                         </Link>
                       </TableCell>
                       <TableCell>{formatDateTime(order.createdAt || order.created_at)}</TableCell>
-                      <TableCell className="text-right font-medium">{formatCurrency(order.total)}</TableCell>
+                      <TableCell className="text-right font-medium">{formatCurrency(order.total_amount ?? order.total)}</TableCell>
                       <TableCell>
                         {paymentMethod ? formatPaymentMethod(paymentMethod) : '—'}
                       </TableCell>
