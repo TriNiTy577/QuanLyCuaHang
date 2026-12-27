@@ -5,7 +5,6 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
-import { CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
 import { useLocation, useNavigate } from 'react-router';
 import { apiClient } from '@/api/client';
 import { transformBackendUser } from '@/api/transformers';
@@ -133,15 +132,16 @@ export const LoginForm = () => {
       autoCapitalize="off"
       autoComplete="username"
     >
-      <CardHeader className="text-center pb-4">
-        <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary-100 text-primary-600">
-          <StoreIcon className="h-7 w-7" aria-hidden="true" />
+      <div className="flex items-center gap-3 border-b border-surface-200 pb-5">
+        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-600 text-white">
+          <StoreIcon className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">TapHoa</h1>
+          <p className="text-sm text-surface-600">Đăng nhập vào cửa hàng</p>
         </div>
-        <CardTitle className="text-2xl font-bold text-surface-900">TapHoa</CardTitle>
-        <CardDescription className="text-surface-500">Đăng nhập để tiếp tục</CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
+      </div>
+      <div className="space-y-4">
         {showError && (
           <Alert variant="error" className="bg-danger-50 border-danger-200 text-danger-700">
             {showError}
@@ -162,7 +162,7 @@ export const LoginForm = () => {
               placeholder="Nhập tên đăng nhập"
               autoComplete="username"
               autoFocus
-              className="pl-10 h-11 text-base w-full"
+              className="pl-10 h-10 text-base w-full"
               error={errors.username ? true : undefined}
             />
           </div>
@@ -187,7 +187,7 @@ export const LoginForm = () => {
               placeholder="Nhập mật khẩu"
               autoComplete="current-password"
               type={isPasswordVisible ? 'text' : 'password'}
-              className="pl-10 pr-11 h-11 text-base w-full"
+              className="pl-10 pr-11 h-10 text-base w-full"
               error={errors.password ? true : undefined}
             />
             <button
@@ -216,7 +216,7 @@ export const LoginForm = () => {
             type="submit"
             size="lg"
             loading={isSubmitting}
-            className="w-full h-11 text-base font-semibold"
+            className="w-full h-12 text-base font-semibold"
           >
             {isSubmitting ? (
               <>
@@ -228,7 +228,7 @@ export const LoginForm = () => {
             )}
           </Button>
         </div>
-      </CardContent>
+      </div>
     </form>
   );
 };

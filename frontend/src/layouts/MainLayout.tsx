@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/utils/cn';
@@ -63,7 +63,7 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: 'Vận hành & Bán hàng',
+    label: 'Bán hàng',
     items: [
       { name: 'Tổng quan', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] },
       { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['CASHIER'] },
@@ -73,13 +73,13 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'Hàng hóa & Kho',
+    label: 'Hàng hóa và kho',
     items: [
       { name: 'Danh mục', href: '/categories', icon: LayersIcon, roles: ['OWNER'] },
-      { name: 'Sản phẩm (SKU)', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
+      { name: 'Sản phẩm', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
       { name: 'Tem đổi giá', href: '/label-reprints', icon: TagIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'labels' },
       { name: 'Nhập kho', href: '/goods-receipts', icon: PackagePlusIcon, roles: ['OWNER', 'WAREHOUSE'] },
-      { name: 'Tồn kho & Lô', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
+      { name: 'Tồn kho và lô', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
       { name: 'Điều chỉnh tồn', href: '/stock-adjustments', icon: SlidersHorizontalIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'adjustments' },
       { name: 'Cảnh báo kho', href: '/alerts', icon: BellIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'alerts' },
     ],
@@ -99,6 +99,26 @@ const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 export const MainLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    closeButton.current?.focus();
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        menuButton.current?.focus();
+      }
+    };
+    const desktop = window.matchMedia?.('(min-width: 1024px)');
+    const reset = () => setSidebarOpen(false);
+    desktop?.addEventListener?.('change', reset);
+    window.addEventListener('keydown', dismiss);
+    return () => {
+      window.removeEventListener('keydown', dismiss);
+      desktop?.removeEventListener?.('change', reset);
+    };
+  }, [sidebarOpen]);
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -156,34 +176,34 @@ export const MainLayout = () => {
       {/* Sidebar */}
       <aside
         className={cn(
-          'no-print fixed inset-y-0 left-0 z-50 flex flex-col w-60 border-r border-surface-200 bg-white transform transition-transform duration-200 lg:translate-x-0',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          'no-print fixed inset-y-0 left-0 z-50 shop-nav flex flex-col w-[216px] border-r border-surface-200 bg-white transform transition-transform duration-200 lg:translate-x-0 lg:visible',
+          sidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'
         )}
-        aria-label="Sidebar"
+        id="shop-navigation" aria-label="Menu cửa hàng"
       >
-        <div className="flex h-14 shrink-0 items-center justify-between px-4 border-b border-surface-200">
+        <div className="flex h-[52px] shrink-0 items-center justify-between px-4 border-b border-surface-200">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-white">
               <StoreIcon className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="leading-tight">
-              <span className="block text-sm font-bold tracking-tight text-surface-900">TapHoa</span>
-              <span className="block text-[11px] font-medium text-surface-500">Quản lý bán lẻ</span>
+              <span className="block text-base font-bold tracking-tight text-surface-900">TapHoa</span>
+              <span className="block text-[11px] font-medium text-surface-500">Quản lý cửa hàng</span>
             </div>
           </div>
           <button
             className="lg:hidden p-1.5 rounded-md text-surface-500 hover:bg-surface-100"
             onClick={() => setSidebarOpen(false)}
-            aria-label="Đóng menu"
+            ref={closeButton} aria-label="Đóng menu"
           >
             <XIcon className="h-5 w-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label="Điều hướng chính">
+        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-3" aria-label="Điều hướng chính">
           {visibleGroups.map((group) => (
             <div key={group.label}>
-              <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-surface-400">
+              <p className="px-2.5 mb-1 text-[11px] font-semibold uppercase tracking-wider text-surface-500">
                 {group.label}
               </p>
               <div className="space-y-0.5">
@@ -197,9 +217,10 @@ export const MainLayout = () => {
                   return (
                     <NavLink
                       key={item.href}
+                      end={item.href === '/shifts'}
                       to={item.href}
                       className={cn(
-                        'relative flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+                        'relative flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors',
                         isActive
                           ? 'bg-primary-50 text-primary-700 font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-r before:bg-primary-600'
                           : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
@@ -226,7 +247,7 @@ export const MainLayout = () => {
           ))}
         </nav>
 
-        <div className="shrink-0 p-2.5 border-t border-surface-200">
+        <div className="shrink-0 px-2 py-1.5 border-t border-surface-200">
           <Button
             variant="ghost"
             size="sm"
@@ -240,16 +261,20 @@ export const MainLayout = () => {
       </aside>
 
       {/* Main content */}
-      <div className="lg:pl-60">
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-surface-200 bg-white px-4 lg:px-6">
+      <div className="lg:pl-[216px]" inert={sidebarOpen || undefined}>
+        <header className="no-print sticky top-0 z-30 flex h-[52px] items-center justify-between border-b border-surface-200 bg-white px-4 lg:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
               className="lg:hidden p-1.5 rounded-md text-surface-600 hover:bg-surface-100"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Mở menu"
+              ref={menuButton} aria-controls="shop-navigation" aria-expanded={sidebarOpen} aria-label="Mở menu"
             >
               <MenuIcon className="h-5 w-5" />
             </button>
+            <span className="hidden lg:block text-sm text-surface-500">
+              {visibleGroups.find(group => group.items.some(item => item.href === currentNav?.href))?.label || 'TapHoa'}
+              <span aria-hidden="true" className="ml-3 text-surface-300">/</span>
+            </span>
             <span className="text-sm font-semibold text-surface-800 truncate">
               {currentNav?.name ?? 'TapHoa'}
             </span>
@@ -290,7 +315,7 @@ export const MainLayout = () => {
           </div>
         </header>
 
-        <main className="p-4 lg:p-6">
+        <main className="page-body p-4 lg:p-6">
           <Outlet />
         </main>
       </div>
