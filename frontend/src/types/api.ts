@@ -181,6 +181,7 @@ export interface UpdateGoodsReceiptRequest {
 // ============================================================================
 
 export interface InventoryBatch {
+  nearExpiryDays?: number;
   batchId: number;
   expiryDate?: string | null; // YYYY-MM-DD | null (no-expiry merged)
   qtyOnHand: number;

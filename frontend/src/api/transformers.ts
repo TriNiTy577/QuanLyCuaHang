@@ -291,7 +291,8 @@ interface BackendInventoryItem {
   internal_code: string;
   unit: string;
   has_expiry: boolean;
-  total_qty: number;
+  total_qty?: number;
+  near_expiry_days?: number;
   available_qty: number;
   batches: BackendInventoryBatch[];
 }
@@ -312,9 +313,12 @@ export const transformBackendInventoryItem = (backend: BackendInventoryItem): In
   internalCode: backend.internal_code,
   unit: backend.unit,
   hasExpiry: backend.has_expiry,
-  totalQty: backend.total_qty,
+  totalQty: backend.total_qty ?? backend.batches.reduce((sum, b) => sum + Number(b.qty_on_hand ?? 0), 0),
   availableQty: backend.available_qty,
-  batches: backend.batches.map(transformBackendInventoryBatch),
+  batches: backend.batches.map(b => ({
+    ...transformBackendInventoryBatch(b),
+    nearExpiryDays: backend.near_expiry_days ?? 7,
+  })),
 });
 
 export const transformBackendInventoryBatch = (backend: BackendInventoryBatch): InventoryBatch => ({
@@ -323,7 +327,7 @@ export const transformBackendInventoryBatch = (backend: BackendInventoryBatch): 
   // Fallback chain: available_qty -> qty_on_hand -> 0
   // Backend may omit available_qty for some edge cases
   qtyOnHand: backend.qty_on_hand ?? 0,
-  availableQty: backend.available_qty ?? backend.qty_on_hand ?? 0,
+  availableQty: backend.is_expired ? 0 : (backend.available_qty ?? backend.qty_on_hand ?? 0),
   isExpired: backend.is_expired,
   isNearExpiry: backend.is_near_expiry,
 });

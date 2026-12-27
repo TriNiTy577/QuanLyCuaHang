@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { Fragment, useState, useMemo } from 'react';
 import { SearchIcon, ChevronDownIcon, ChevronUpIcon, AlertTriangleIcon, CheckCircleIcon, ClockIcon, RotateCcwIcon, FilterIcon, HistoryIcon } from 'lucide-react';
 import { StockMovementsModal } from '@/components/inventory/StockMovementsModal';
 import { useAuthStore } from '@/stores/authStore';
@@ -22,7 +22,7 @@ type ExpiryFilter = 'all' | 'near_expiry' | 'expired';
 // Client-side expiry computation helper - matching Backend BR-07 (expiry_date <= today => expired)
 const getBatchExpiryInfo = (
   batch: InventoryBatch,
-  nearExpiryDays = 7
+  nearExpiryDays = batch.nearExpiryDays ?? 7
 ): { isExpired: boolean; isNearExpiry: boolean; diffDays: number } => {
   if (!batch.expiryDate) {
     return { isExpired: false, isNearExpiry: false, diffDays: 9999 };
@@ -35,7 +35,7 @@ const getBatchExpiryInfo = (
   const diffDays = Math.ceil((expiry - todayStart) / (1000 * 60 * 60 * 24));
 
   const isExpired = diffDays <= 0;
-  const isNearExpiry = !isExpired && diffDays <= Math.max(1, nearExpiryDays);
+  const isNearExpiry = !isExpired && diffDays <= Math.max(0, nearExpiryDays);
 
   return { isExpired, isNearExpiry, diffDays };
 };
@@ -45,7 +45,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
 
   if (!batch.expiryDate) {
     return (
-      <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700">
+      <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700">
         <CheckCircleIcon className="h-3 w-3 mr-1" />
         Không HSD
       </Badge>
@@ -54,7 +54,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
 
   if (isExpired) {
     return (
-      <Badge variant="danger" className="bg-danger-50 border-danger-200 text-danger-700">
+      <Badge variant="danger" className="bg-danger-600 border-danger-700 text-white">
         <AlertTriangleIcon className="h-3 w-3 mr-1" />
         Đã hết hạn ({batch.expiryDate})
       </Badge>
@@ -63,7 +63,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
 
   if (isNearExpiry) {
     return (
-      <Badge variant="warning" className="bg-amber-50 border-amber-300 text-amber-700">
+      <Badge variant="warning" className="bg-warning-100 border-warning-300 text-warning-800 font-semibold">
         <ClockIcon className="h-3 w-3 mr-1" />
         {batch.expiryDate} (còn {diffDays} ngày)
       </Badge>
@@ -71,7 +71,7 @@ const ExpiryBadge = ({ batch }: { batch: InventoryBatch }) => {
   }
 
   return (
-    <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700">
+    <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700">
       <CheckCircleIcon className="h-3 w-3 mr-1" />
       {batch.expiryDate} ({diffDays} ngày)
     </Badge>
@@ -84,7 +84,7 @@ const getBatchRowClass = (batch: InventoryBatch): string => {
     return 'bg-danger-50/60';
   }
   if (isNearExpiry) {
-    return 'bg-amber-50/50';
+    return 'bg-warning-50/50';
   }
   return '';
 };
@@ -92,7 +92,7 @@ const getBatchRowClass = (batch: InventoryBatch): string => {
 const getFilterLabel = (filter: ExpiryFilter): string => {
   switch (filter) {
     case 'near_expiry':
-      return 'Sắp hết hạn (≤ 7 ngày)';
+      return 'Cận hạn theo nhóm hàng';
     case 'expired':
       return 'Đã hết hạn';
     default:
@@ -196,7 +196,7 @@ export const InventoryPage = () => {
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleFilterChange('near_expiry')} className={expiryFilter === 'near_expiry' ? 'bg-primary-50 text-primary-700' : ''}>
                     <ClockIcon className="h-4 w-4 mr-2 text-amber-600" />
-                    Sắp hết hạn (≤ 7 ngày)
+                    Cận hạn theo nhóm hàng
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleFilterChange('expired')} className={expiryFilter === 'expired' ? 'bg-primary-50 text-primary-700' : ''}>
                     <AlertTriangleIcon className="h-4 w-4 mr-2 text-danger-600" />
@@ -287,7 +287,7 @@ export const InventoryPage = () => {
                     });
 
                     return (
-                      <>
+                      <Fragment key={item.skuId}>
                         <TableRow
                           className={expanded ? 'bg-primary-50' : ''}
                           onClick={() => toggleExpand(item.skuId)}
@@ -305,19 +305,19 @@ export const InventoryPage = () => {
                               {hasExpiry && (
                                 <>
                                   {hasExpiredBatches && (
-                                    <Badge variant="danger" className="bg-danger-50 border-danger-200 text-danger-700 text-[10px]">
+                                    <Badge variant="danger" className="bg-danger-600 border-danger-700 text-white text-[10px]">
                                       <AlertTriangleIcon className="h-2.5 w-2.5 mr-0.5" />
                                       Hết hạn
                                     </Badge>
                                   )}
                                   {hasNearExpiryBatches && !hasExpiredBatches && (
-                                    <Badge variant="warning" className="bg-amber-50 border-amber-300 text-amber-700 text-[10px]">
+                                    <Badge variant="warning" className="bg-warning-100 border-warning-300 text-warning-800 font-semibold text-[10px]">
                                       <ClockIcon className="h-2.5 w-2.5 mr-0.5" />
                                       Cận hạn
                                     </Badge>
                                   )}
                                   {!hasExpiredBatches && !hasNearExpiryBatches && (
-                                    <Badge variant="success" className="bg-green-50 border-green-300 text-green-700 text-[10px]">
+                                    <Badge variant="success" className="bg-success-50 border-success-300 text-success-700 text-[10px]">
                                       <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
                                       An toàn
                                     </Badge>
@@ -325,7 +325,7 @@ export const InventoryPage = () => {
                                 </>
                               )}
                               {!hasExpiry && (
-                                <Badge variant="outline" className="bg-green-50 border-green-300 text-green-700 text-[10px]">
+                                <Badge variant="outline" className="bg-success-50 border-success-300 text-success-700 text-[10px]">
                                   <CheckCircleIcon className="h-2.5 w-2.5 mr-0.5" />
                                   Không HSD
                                 </Badge>
@@ -339,7 +339,7 @@ export const InventoryPage = () => {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8"
-                                  title="Lịch sử biến động tồn"
+                                  aria-label="Lịch sử biến động tồn" title="Lịch sử biến động tồn"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setHistorySkuId(item.skuId);
@@ -357,6 +357,7 @@ export const InventoryPage = () => {
                                     e.stopPropagation();
                                     toggleExpand(item.skuId);
                                   }}
+                                  aria-label={expanded ? "Thu gọn lô" : "Xem lô"} aria-expanded={expanded}
                                 >
                                   {expanded ? (
                                     <ChevronUpIcon className="h-4 w-4" />
@@ -414,7 +415,7 @@ export const InventoryPage = () => {
                             </TableCell>
                           </TableRow>
                         )}
-                      </>
+                      </Fragment>
                     );
                   })
                 )}
