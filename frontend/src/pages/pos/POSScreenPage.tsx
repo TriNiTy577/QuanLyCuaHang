@@ -675,31 +675,29 @@ export const POSScreenPage = () => {
                 </div>
               </CardTitle>
             </CardHeader>
-            <CardContent className="till-cart-body p-0 flex-1 min-h-0 overflow-y-auto max-h-[42vh] lg:max-h-none">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-surface-50 border-b border-surface-200">
-                    <TableHead className="w-11 text-center text-xs">#</TableHead>
-                    <TableHead className="text-xs">Sản phẩm</TableHead>
-                    <TableHead className="text-right w-28 text-xs">Số lượng</TableHead>
-                    <TableHead className="text-right w-28 text-xs">Đơn giá</TableHead>
-                    <TableHead className="text-right w-32 text-xs">Thành tiền</TableHead>
-                    <TableHead className="w-11 text-center text-xs" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {orderItems.length === 0 ? (
-                    <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={6} className="text-center text-surface-500 py-5">
-                        <div className="flex flex-col items-center gap-1.5">
-                          <ShoppingCartIcon className="h-6 w-6 text-surface-400" />
-                          <span className="text-sm font-medium text-surface-700">Chưa có sản phẩm trong đơn</span>
-                          <p className="text-xs text-surface-500">Quét mã vạch, tìm theo tên hoặc chọn từ danh mục.</p>
-                        </div>
-                      </TableCell>
+            <CardContent className="till-cart-body min-h-0 flex-1 p-0">
+              {isCartEmpty ? (
+                <div className="till-empty flex h-full items-center justify-center gap-3 px-3 text-sm" role="status">
+                  <ShoppingCartIcon aria-hidden="true" className="h-6 w-6 shrink-0 text-surface-400" />
+                  <div>
+                    <p className="font-medium text-surface-700">Chưa có sản phẩm trong đơn</p>
+                    <p className="mt-1 text-xs text-surface-600">Quét mã vạch, tìm theo tên hoặc chọn từ danh mục.</p>
+                  </div>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-surface-50 border-b border-surface-200">
+                      <TableHead className="w-11 text-center text-xs">#</TableHead>
+                      <TableHead className="text-xs">Sản phẩm</TableHead>
+                      <TableHead className="text-right w-28 text-xs">Số lượng</TableHead>
+                      <TableHead className="text-right w-28 text-xs">Đơn giá</TableHead>
+                      <TableHead className="text-right w-32 text-xs">Thành tiền</TableHead>
+                      <TableHead className="w-11 text-center text-xs"><span className="sr-only">Xóa</span></TableHead>
                     </TableRow>
-                  ) : (
-                    orderItems.map((item: OrderItem, index: number) => (
+                  </TableHeader>
+                  <TableBody>
+                    {orderItems.map((item: OrderItem, index: number) => (
                       <TableRow key={item.id} className="h-10 hover:bg-surface-50/80 border-b border-surface-100">
                         <TableCell className="py-1 text-center text-xs text-surface-500 tabular-nums">
                           {index + 1}
@@ -759,10 +757,10 @@ export const POSScreenPage = () => {
                           </Button>
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
             <div className="till-hints flex flex-wrap justify-between gap-1 border-t border-surface-200 px-3 py-2 text-xs text-surface-500">
               <span><kbd>F2</kbd> Tìm hàng · <kbd>Enter</kbd> Thêm vào giỏ</span>
