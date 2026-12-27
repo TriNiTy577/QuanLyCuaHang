@@ -2,6 +2,10 @@
 
 Gói mã nguồn dựa trên bản test, chỉ dùng cho demo nội bộ. Hai tệp gốc gửi lên được giữ nguyên. Gói không kèm node_modules của Windows hay dist cũ. Sau khi giải nén, mở PowerShell ở thư mục có tệp này, bên ngoài htdocs.
 
+## Cập nhật giao diện lần 2
+
+Xem [Báo cáo điều chỉnh giao diện](docs/UI_V2.md) để đối chiếu 20 ảnh với mã đã sửa, 18 ca mới, 32 ca hồi quy và các bước chạy lại trên XAMPP. Kết quả dưới đây mô tả lần rà soát trước khi chỉnh UI lần 2.
+
 ## Kết quả đã có
 
 - Xem docs/BUG_FIX_REPORT.md và qa/KET_QUA_32_CA.csv. Hai lượt kiểm tra thành phần dùng cùng mã F01 đến F32. Bản test đạt 21/32, bản đề xuất đạt 31/32. F04 còn khác mục 5 của DESIGN_SYSTEM.md. Quyền bán hàng vẫn yêu cầu CASHIER đúng như docs/API.md. Không tự cấp quyền bán cho OWNER.

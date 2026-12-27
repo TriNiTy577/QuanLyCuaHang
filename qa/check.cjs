@@ -48,7 +48,11 @@ function check(id,title,ok,details){
 }
 const user=role=>({user_id:1,username:role.toLowerCase(),full_name:'Demo '+role,roles:[role],status:'ACTIVE'});
 const sku=q=>({sku_id:7,sku_name:'Sữa mẫu '+q,unit:'hộp',barcode:'8931234567890',price:15000,status:'ACTIVE',category_id:1,available_qty:db.stock});
-const order=()=>({order_id:db.id,ref_code:'HD'+db.id,shift_id:5,status:db.status,total_amount:db.qty*15000,items:db.qty?[{...sku(''),order_item_id:99,unit_price:15000,quantity:db.qty,line_total:db.qty*15000}]:[]});
+const order=()=>db.example && db.qty>0 ? {
+  order_id:db.id,ref_code:'HD'+db.id,shift_id:5,status:db.status,total_amount:185000,
+  items:[{...sku('Chổi'),order_item_id:101,unit_price:35000,quantity:1,line_total:35000},
+    {...sku('Gạo'),sku_id:8,order_item_id:102,unit_price:150000,quantity:1,line_total:150000}]
+} : ({order_id:db.id,ref_code:'HD'+db.id,shift_id:5,status:db.status,total_amount:db.qty*15000,items:db.qty?[{...sku(''),order_item_id:99,unit_price:15000,quantity:db.qty,line_total:db.qty*15000}]:[]});
 function reset(role='CASHIER'){
  cleanup();client?.clear();log=[];db={id:0,qty:0,opened:true,status:'DRAFT',next:'AWAITING_QR',stock:20,delay:0,cashDelay:0};
  useAuthStore.getState().setUser({id:1,username:role.toLowerCase(),fullName:'Demo '+role,roles:[role],status:'ACTIVE'});
@@ -65,13 +69,36 @@ apiClient.defaults.adapter=async config=>{
   if(!db.opened)throw Object.assign(new Error('SHIFT_NOT_OPEN'),{response:reply({code:'SHIFT_NOT_OPEN'},404)});
   return reply({shift_id:5,cashier_id:1,status:'OPEN',opening_cash:50000});
  }
+ if(url==='/dashboard/summary'){
+   return reply({today_revenue:185000,today_cash_revenue:185000,today_qr_revenue:0,today_orders_count:1,
+     pending_shifts_count:0,pending_adjustments_count:2,pending_labels_count:0,qr_exceptions_count:1,
+     total_alerts_count:2,low_stock_count:1,near_expiry_count:1,active_skus_count:10});
+ }
+ if(url==='/reports/revenue')return reply({items:[{period:config.params.from,grand_total:90500}]});
+ if(url==='/alerts')return reply({
+   low_stock:[{sku_id:7,sku_name:'Nước ngọt',available_qty:1,min_stock_threshold:5,shortage:4,unit:'lon'}],
+   near_expiry:[{sku_id:8,batch_id:22,sku_name:'Sữa chua',severity:'EXPIRED',qty_on_hand:10,unit:'lốc'}],total_alerts:2
+ });
+ if(url==='/inventory' && db.emptyStock){
+   return reply({items:[
+     {...sku('Hết hàng'),sku_id:8,has_expiry:true,available_qty:0,batches:[]},
+     {...sku('Tồn thấp'),has_expiry:true,available_qty:1,batches:[{batch_id:10,qty_on_hand:1,expiry_date:'2099-01-01'}]},
+   ],total:2});
+ }
  if(url==='/inventory'){
   const exp=new Date();exp.setDate(exp.getDate()+10);
   const date=[exp.getFullYear(),String(exp.getMonth()+1).padStart(2,'0'),String(exp.getDate()).padStart(2,'0')].join('-');
   return reply({items:[{...sku('Kho'),internal_code:'NB00000007',has_expiry:true,available_qty:9,reserved_qty:3,expired_qty:0,near_expiry_days:15,batches:[{batch_id:18,qty_on_hand:12,expiry_date:date,is_expired:false}]}],total:1});
  }
  if(url==='/categories')return reply({items:[{category_id:1,category_name:'Sữa',min_stock_default:3,near_expiry_days:7}],total:1});
- if(url==='/skus'){await sleep(db.delay);return reply({items:[sku(query)],total:1})}
+ if(url==='/skus'){
+   r.category=config.params?.category_id;r.filter=config.params?.status;r.page=config.params?.page;
+   await sleep(db.delay);return reply({items:[{...sku(query),effective_min_stock:21}],total:1});
+ }
+ if(url==='/orders' && config.method==='get'){
+   r.shift_id=config.params?.shift_id;
+   return reply({items:[order(),{...order(),shift_id:6,ref_code:'OTHER'},{...order(),status:'PAID',ref_code:'PAID'},{...order(),total_amount:0,ref_code:'EMPTY'}]});
+ }
  if(url==='/orders'){db.id++;db.qty=0;db.status='DRAFT';return reply(order(),201)}
  if(url.endsWith('/payments/qr')){
   db.status='AWAITING_QR';return reply({payment_id:999,order_id:db.id,ref_code:'HD'+db.id,amount:db.qty*15000,qr_content:'DEMO',expires_at:new Date(Date.now()+300000).toISOString(),status:'PENDING',order_status:db.status},201);
@@ -187,8 +214,69 @@ async function run(){
  check('F30','Tổng tồn bằng tổng số lượng lô',cells[5]==='12',{qtyOnHand:12,reserved:3,totalShown:cells[5],availableShown:cells[6]});
  check('F31','Cảnh báo theo ngưỡng 15 ngày của nhóm',cells[7].includes('Cận hạn'),{daysToExpiry:10,nearExpiryDays:15,shown:cells[7]});
 }
-run().then(()=>{
+// Additional scenarios tied to the review of the 20 submitted screenshots.
+async function runUi(){
+ const {DashboardPage}=project('@/pages/dashboard/DashboardPage');
+ const {SkusPage}=project('@/pages/skus/SkusPage');
+ reset('OWNER');wrap(DashboardPage);
+ await wait(()=>el('li') && all('[aria-pressed]').length===7);
+ const home=document.body.textContent;
+ check('U01','Tổng quan sử dụng số liệu bán hàng và cảnh báo chi tiết',home.includes('185.000') && home.includes('Nhập thêm 4 lon') && home.includes('Hết hạn'),{warnings:all('li').length});
+ const days=all('[aria-pressed]');
+ click(days[0]);
+ check('U02','Xem doanh thu ngày đầu của 7 ngày',days[0].getAttribute('aria-pressed')==='true' && el('[aria-live=polite]').textContent.includes('90.500'),days[0].getAttribute('aria-label'));
+ check('U03','Ưu tiên việc còn tồn và giữ đường dẫn duyệt ca',!!el('[href="/shifts/pending"]') && el('[href="/stock-adjustments"]').textContent.endsWith('2'),all('a').map(a=>a.getAttribute('href')));
+ reset('WAREHOUSE');db.emptyStock=true;wrap(InventoryPage);
+ await wait(()=>all('tbody tr').length===2 && all('tbody tr')[1]?.cells[6]?.textContent.includes('Tồn thấp'));
+ const rows=all('tbody tr');
+ check('U04','Không gắn nhãn an toàn cho mặt hàng hết tồn',rows[0].cells[7].textContent==='Hết hàng',rows[0].cells[7].textContent);
+ check('U05','Tách cảnh báo tồn thấp và hạn sử dụng',rows[1].cells[7].textContent==='Còn hạn' && rows[1].cells[6].textContent.includes('Tồn thấp'),[rows[1].cells[6].textContent,rows[1].cells[7].textContent]);
+ reset('OWNER');wrap(SkusPage);
+ await wait(()=>btn('Đổi giá') && btn('Sửa'));
+ check('U06','Hai thao tác cùng ô không xuống dòng và ngưỡng SKU đã áp dụng',btn('Đổi giá').closest('td')===btn('Sửa').closest('td') && btn('Sửa').closest('td').classList.contains('whitespace-nowrap') && !!el('tbody .text-warning-700'),{stock:db.stock,threshold:21});
+ reset('CASHIER');wrap(SkusPage);
+ await wait(()=>el('tbody')?.textContent.includes('Sữa mẫu'));
+ check('U07','Thu ngân chỉ xem sản phẩm',!btn('Đổi giá') && !btn('Sửa') && !btn('Thêm sản phẩm'),{role:'CASHIER'});
+ reset();db.opened=false;wrap(POSScreenPage);
+ await wait(()=>el('#openingCash'));click(btn('2.000.000'));
+ check('U08','Chọn nhanh số tiền đầu ca, chưa tự mở ca',el('#openingCash').value==='2000000' && !count('/shifts/open'),{amount:el('#openingCash').value});
+ await pos();
+ click(btn('Thao tác nhanh'));
+ check('U09','Nút mở bảng thao tác cập nhật trạng thái truy cập',el('[aria-controls=till-tools]').getAttribute('aria-expanded')==='true',el('#till-tools').className);
+ await wait(()=>btn('Sữa'));click(btn('Sữa'));
+ await wait(()=>btn('Sữa mẫu'));click(btn('Sữa mẫu'));
+ await wait(()=>el('[aria-label="Tăng số lượng"]'));await tick();
+ const request=log.find(r=>r.url==='/skus');
+ check('U10','Chọn danh mục để thêm SKU đang bán',request.category===1 && request.filter==='ACTIVE' && log.some(r=>r.item?.sku_id===7),request);
+ change(el('#posCashGiven'),'50000');
+ click(btn('Treo giỏ'));await tick();
+ check('U11','Treo giỏ xóa tiền trên màn hình, không hủy đơn',!el('[aria-label="Tăng số lượng"]') && el('#posCashGiven').value==='' && db.status==='DRAFT' && !count('/cancel'),{status:db.status});
+ click(btn('Giỏ treo'));await wait(()=>btn('Mở giỏ'));
+ const dialog=el('[role=dialog]').textContent;
+ check('U12','Chỉ lấy giỏ nháp có hàng cùng ca',log.some(r=>r.shift_id===5) && dialog.includes('HD1') && !/OTHER|EMPTY|PAID/.test(dialog),{shift:5});
+ db.next='DRAFT';click(btn('Mở giỏ'));await wait(()=>el('[aria-label="Tăng số lượng"]'));
+ check('U13','Mở lại đúng giỏ, tiền khách đưa rỗng',db.id===1 && db.qty===1 && el('#posCashGiven').value==='',{id:db.id,qty:db.qty});
+ click(btn('Treo giỏ'));click(btn('Giỏ treo'));await wait(()=>btn('Mở giỏ'));
+ db.next='PAID';click(btn('Mở giỏ'));await wait(()=>el('[role=dialog] [role=alert]'));
+ check('U14','Không khôi phục đơn vừa thanh toán ở cửa sổ khác',!el('[aria-label="Tăng số lượng"]'),{status:db.status});
+ await pos();await scan();change(el('#posCashGiven'),'50000');key('F9');
+ await wait(()=>btn('Sữa mẫu') && !el('[aria-label="Tăng số lượng"]'));
+ check('U15','Chỉ thêm mặt hàng vào danh sách bán nhiều sau thanh toán',db.status==='PAID' && btn('Sữa mẫu').textContent.includes('1 đã bán'),{paid:db.status});
+ click(btn('Sữa mẫu'));await wait(()=>el('[aria-label="Tăng số lượng"]'));
+ check('U16','Bán tiếp với giá máy chủ và giỏ mới',db.id===2 && db.qty===1 && el('#posCashGiven').value==='',{id:db.id,qty:db.qty});
+ await pos();db.example=true;await scan();await tick();
+ change(el('#posCashGiven'),'500000');
+ check('U17','Hai dòng 35.000 và 150.000 đồng, khách đưa 500.000 đồng',
+   all('tbody tr').length===2 && document.body.textContent.includes('185.000') && document.body.textContent.includes('315.000'),
+   {total:185000,cash:500000,change:315000});
+ key('F9');await wait(()=>db.status==='PAID' && el('#posCashGiven').value==='');
+ check('U18','Hoàn tất đơn mẫu, hiển thị tiền thừa và mở lại in hóa đơn',
+   !btn('In lại hóa đơn').disabled && document.body.textContent.includes('315.000') && count('/payments/cash')===1,
+   {status:db.status,requests:count('/payments/cash')});
+}
+const uiMode=process.argv.includes('--ui-v2');
+(uiMode ? runUi() : run()).then(()=>{
  cleanup();client.clear();console.log('SUMMARY',results.length,results.filter(x=>x.status==='PASS').length,'PASS');
- fs.writeFileSync('component-results.json',JSON.stringify({node:process.version,method:'jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser',results:results.sort((a,b)=>a.id.localeCompare(b.id)),bench},null,2));
+ fs.writeFileSync(uiMode?'ui-v2-results.json':'component-results.json',JSON.stringify({node:process.version,method:'jsdom, React Testing Library, Sucrase, Axios mock, no PHP or browser',results:results.sort((a,b)=>a.id.localeCompare(b.id)),bench},null,2));
  process.exitCode=results.some(x=>x.status==='FAIL')?1:0;
 }).catch(e=>{console.error(e.stack,document.body.textContent.slice(0,600),log);process.exitCode=2}).finally(()=>{w.close();process.exit(process.exitCode||0)});
