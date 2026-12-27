@@ -1,16 +1,29 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
+/**
+ * Chiến lược phân tầng cache Frontend (React Query):
+ * - STATIC: Danh mục, cấu hình ít đổi (5 phút)
+ * - STANDARD: Danh sách SKU, báo cáo (1 phút)
+ * - REALTIME: Ca hiện tại, tồn kho tức thời, ngoại lệ QR (15 giây)
+ */
+export const CACHE_TIERS = {
+  STATIC: 1000 * 60 * 5,
+  STANDARD: 1000 * 60,
+  REALTIME: 1000 * 15,
+} as const;
+
 export const QueryProvider = ({ children }: { children: ReactNode }) => {
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 1000 * 60 * 5, // 5 minutes
-            gcTime: 1000 * 60 * 30, // 30 minutes
+            staleTime: CACHE_TIERS.STANDARD,
+            gcTime: 1000 * 60 * 15,
             retry: 1,
             refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
           },
         },
       })
