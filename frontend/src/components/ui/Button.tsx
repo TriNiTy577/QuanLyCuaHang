@@ -10,44 +10,40 @@ export interface ButtonProps
   loading?: boolean;
 }
 
+const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
+  default: 'bg-primary-600 text-white hover:bg-primary-700',
+  destructive: 'bg-danger-600 text-white hover:bg-danger-700',
+  danger: 'bg-danger-600 text-white hover:bg-danger-700',
+  success: 'bg-success-600 text-white hover:bg-success-700',
+  outline: 'border border-surface-200 bg-white text-surface-900 hover:bg-surface-50',
+  secondary: 'bg-surface-100 text-surface-900 hover:bg-surface-200',
+  ghost: 'text-surface-700 hover:bg-surface-100 hover:text-surface-900',
+  link: 'text-primary-600 underline-offset-4 hover:underline',
+};
+
+const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
+  default: 'h-10 px-4 py-2 text-sm',
+  sm: 'h-8 px-3 text-xs',
+  lg: 'h-12 px-6 text-base',
+  icon: 'h-10 w-10',
+};
+
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className: _className, variant = 'default', size = 'default', asChild = false, loading = false, ...props }, ref) => {
+  (
+    { className, variant = 'default', size = 'default', asChild = false, loading = false, ...props },
+    ref
+  ) => {
     const Comp = asChild ? Slot : 'button';
     return (
       <Comp
+        ref={ref}
         disabled={loading || props.disabled}
         className={cn(
-          'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-          {
-            // default size
-            'bg-primary-600 text-white hover:bg-primary-700 h-10 px-4 py-2': variant === 'default' && size === 'default',
-            'bg-danger-600 text-white hover:bg-danger-700 h-10 px-4 py-2': (variant === 'destructive' || variant === 'danger') && size === 'default',
-            'bg-success-600 text-white hover:bg-success-700 h-10 px-4 py-2': variant === 'success' && size === 'default',
-            'border border-border-color bg-white hover:bg-surface-50 h-10 px-4 py-2': variant === 'outline' && size === 'default',
-            'bg-surface-100 text-surface-900 hover:bg-surface-200 h-10 px-4 py-2': variant === 'secondary' && size === 'default',
-            'hover:bg-surface-100 h-10 px-4 py-2': variant === 'ghost' && size === 'default',
-            'text-primary-600 underline-offset-4 hover:underline h-10 px-4 py-2': variant === 'link' && size === 'default',
-            // sm size
-            'bg-primary-600 text-white hover:bg-primary-700 h-9 px-3 text-xs': variant === 'default' && size === 'sm',
-            'bg-danger-600 text-white hover:bg-danger-700 h-9 px-3 text-xs': (variant === 'destructive' || variant === 'danger') && size === 'sm',
-            'bg-success-600 text-white hover:bg-success-700 h-9 px-3 text-xs': variant === 'success' && size === 'sm',
-            'border border-border-color bg-white hover:bg-surface-50 h-9 px-3 text-xs': variant === 'outline' && size === 'sm',
-            'bg-surface-100 text-surface-900 hover:bg-surface-200 h-9 px-3 text-xs': variant === 'secondary' && size === 'sm',
-            'hover:bg-surface-100 h-9 px-3 text-xs': variant === 'ghost' && size === 'sm',
-            'text-primary-600 underline-offset-4 hover:underline h-9 px-3 text-xs': variant === 'link' && size === 'sm',
-            // lg size
-            'bg-primary-600 text-white hover:bg-primary-700 h-11 px-8 text-base': variant === 'default' && size === 'lg',
-            'bg-danger-600 text-white hover:bg-danger-700 h-11 px-8 text-base': (variant === 'destructive' || variant === 'danger') && size === 'lg',
-            'bg-success-600 text-white hover:bg-success-700 h-11 px-8 text-base': variant === 'success' && size === 'lg',
-            'border border-border-color bg-white hover:bg-surface-50 h-11 px-8 text-base': variant === 'outline' && size === 'lg',
-            'bg-surface-100 text-surface-900 hover:bg-surface-200 h-11 px-8 text-base': variant === 'secondary' && size === 'lg',
-            'hover:bg-surface-100 h-11 px-8 text-base': variant === 'ghost' && size === 'lg',
-            'text-primary-600 underline-offset-4 hover:underline h-11 px-8 text-base': variant === 'link' && size === 'lg',
-            // icon size
-            'h-10 w-10': size === 'icon',
-          }
+          'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed',
+          VARIANT_CLASSES[variant],
+          SIZE_CLASSES[size],
+          className
         )}
-        ref={ref}
         {...props}
       />
     );

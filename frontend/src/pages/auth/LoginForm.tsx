@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
@@ -21,92 +22,48 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-/**
- * Check if a path is accessible for the given user roles.
- * Mirrors the route protection logic in routes.tsx.
- * Returns true if the user has access to the path.
- */
 const canAccessPath = (pathname: string, roles: Role[]): boolean => {
-  // Normalize pathname (remove trailing slash except root)
   const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/$/, '');
 
-  // OWNER-only routes
   const ownerOnlyPaths = [
     '/dashboard',
     '/users',
-    '/users/create',
     '/categories',
     '/skus/create',
     '/skus/import',
     '/shifts/pending',
+    '/qr-exceptions',
+    '/reports',
+    '/audit-logs',
   ];
 
-  // WAREHOUSE + OWNER routes
   const warehouseOwnerPaths = [
     '/goods-receipts',
-    '/goods-receipts/create',
-    // Dynamic routes handled by prefix check
+    '/label-reprints',
+    '/stock-adjustments',
+    '/alerts',
   ];
 
-  // ALL ROLES routes
-  const allRolesPaths = [
-    '/inventory',
-    '/skus',
-  ];
+  const cashierOwnerPaths = ['/pos', '/shifts'];
+  const allRolesPaths = ['/inventory', '/skus'];
 
-  // CASHIER + OWNER routes (POS)
-  const cashierOwnerPaths = [
-    '/pos',
-    '/pos/order', // prefix for /pos/order/:id
-  ];
-
-  // CASHIER + OWNER routes (Shifts)
-  const cashierOwnerShiftPaths = [
-    '/shifts', // prefix for /shifts/:id
-  ];
-
-  // Check exact matches first
-  if (ownerOnlyPaths.includes(normalizedPath)) {
+  if (ownerOnlyPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
     return roles.includes('OWNER');
   }
-
-  // Check prefix matches for dynamic routes
-  if (normalizedPath.startsWith('/goods-receipts/')) {
-    return roles.includes('WAREHOUSE') || roles.includes('OWNER');
-  }
-
-  if (normalizedPath.startsWith('/pos/order/')) {
-    return roles.includes('CASHIER') || roles.includes('OWNER');
-  }
-
-  if (normalizedPath.startsWith('/shifts/') && normalizedPath !== '/shifts/pending') {
-    return roles.includes('CASHIER') || roles.includes('OWNER');
-  }
-
-  if (normalizedPath.startsWith('/skus/') && normalizedPath !== '/skus/import' && normalizedPath !== '/skus/create') {
-    // /skus/:id/edit - OWNER only
+  if (normalizedPath.startsWith('/skus/') && normalizedPath !== '/skus') {
     return roles.includes('OWNER');
   }
-
-  // Check prefix for base paths
   if (warehouseOwnerPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
     return roles.includes('WAREHOUSE') || roles.includes('OWNER');
   }
-
+  if (cashierOwnerPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
+    return roles.includes('CASHIER') || roles.includes('OWNER');
+  }
   if (allRolesPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
     return roles.includes('OWNER') || roles.includes('CASHIER') || roles.includes('WAREHOUSE');
   }
 
-  if (cashierOwnerPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
-    return roles.includes('CASHIER') || roles.includes('OWNER');
-  }
-
-  if (cashierOwnerShiftPaths.some((p) => normalizedPath === p || normalizedPath.startsWith(p + '/'))) {
-    return roles.includes('CASHIER') || roles.includes('OWNER');
-  }
-
-  // Default: allow if not explicitly restricted (e.g., root redirect handled separately)
-  return true;
+  return false;
 };
 
 const getDefaultRoute = (roles: Role[]): string => {
@@ -144,12 +101,11 @@ export const LoginForm = () => {
       const user = transformBackendUser(response.data);
       setUser(user);
 
-      // Validate fromPath against user's roles to prevent redirecting to forbidden pages
-      // (stale state from previous user's ProtectedRoute redirect)
       const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      const targetRoute = fromPath && fromPath !== '/login' && canAccessPath(fromPath, user.roles)
-        ? fromPath
-        : getDefaultRoute(user.roles);
+      const targetRoute =
+        fromPath && fromPath !== '/login' && canAccessPath(fromPath, user.roles)
+          ? fromPath
+          : getDefaultRoute(user.roles);
       navigate(targetRoute, { replace: true });
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -159,8 +115,7 @@ export const LoginForm = () => {
         } else if (errorCode === 'ACCOUNT_LOCKED') {
           setShowError('Tài khoản đã bị khóa');
         } else {
-          const message = err.message;
-          setShowError(message ?? 'Đăng nhập thất bại');
+          setShowError(err.message ?? 'Đăng nhập thất bại');
         }
       } else {
         setShowError('Đăng nhập thất bại');
@@ -211,7 +166,9 @@ export const LoginForm = () => {
             />
           </div>
           {errors.username && (
-            <p className="text-sm text-danger-600" role="alert">{errors.username.message}</p>
+            <p className="text-sm text-danger-600" role="alert">
+              {errors.username.message}
+            </p>
           )}
         </div>
 
@@ -247,15 +204,18 @@ export const LoginForm = () => {
             </button>
           </div>
           {errors.password && (
-            <p className="text-sm text-danger-600" role="alert">{errors.password.message}</p>
+            <p className="text-sm text-danger-600" role="alert">
+              {errors.password.message}
+            </p>
           )}
         </div>
 
         <div className="pt-2">
-          <button
+          <Button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full h-11 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 disabled:cursor-not-allowed text-white text-base font-semibold rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2"
+            size="lg"
+            loading={isSubmitting}
+            className="w-full h-11 text-base font-semibold"
           >
             {isSubmitting ? (
               <>
@@ -265,7 +225,7 @@ export const LoginForm = () => {
             ) : (
               'Đăng nhập'
             )}
-          </button>
+          </Button>
         </div>
       </CardContent>
     </form>

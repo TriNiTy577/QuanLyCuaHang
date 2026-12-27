@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/utils/cn';
 import {
   LayoutDashboardIcon,
   UsersIcon,
   PackageIcon,
-  ShoppingCartIcon,
+  PackagePlusIcon,
   FileTextIcon,
-  SettingsIcon,
+  ClipboardCheckIcon,
   LogOutIcon,
   MenuIcon,
   XIcon,
@@ -20,10 +21,17 @@ import {
   BellIcon,
   BarChart3Icon,
   ShieldCheckIcon,
+  LayersIcon,
+  StoreIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Avatar, AvatarFallback } from '@/components/ui/Avatar';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/DropdownMenu';
 import { useAuthStore } from '@/stores/authStore';
 import { apiClient } from '@/api/client';
 import { useAlerts, useDashboardSummary } from '@/api/sprint3to5';
@@ -37,7 +45,7 @@ const ROLE_LABELS: Record<Role, string> = {
 
 const formatRoles = (roles?: Role[]): string => {
   if (!roles || roles.length === 0) return '—';
-  return roles.map((r) => ROLE_LABELS[r] || r).join(' • ');
+  return roles.map((r) => ROLE_LABELS[r] || r).join(' · ');
 };
 
 interface NavItem {
@@ -48,29 +56,52 @@ interface NavItem {
   badgeKey?: 'alerts' | 'qrExceptions' | 'adjustments' | 'labels' | 'pendingShifts';
 }
 
-const navigation: NavItem[] = [
-  { name: 'Bảng điều khiển', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] },
-  { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['CASHIER'] },
-  { name: 'Ca làm việc', href: '/shifts', icon: FileTextIcon, roles: ['OWNER', 'CASHIER'] },
-  { name: 'Phê duyệt ca', href: '/shifts/pending', icon: SettingsIcon, roles: ['OWNER'], badgeKey: 'pendingShifts' },
-  { name: 'Ngoại lệ QR', href: '/qr-exceptions', icon: AlertTriangleIcon, roles: ['OWNER'], badgeKey: 'qrExceptions' },
-  { name: 'Danh mục', href: '/categories', icon: PackageIcon, roles: ['OWNER'] },
-  { name: 'Sản phẩm (SKU)', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
-  { name: 'Tem đổi giá', href: '/label-reprints', icon: TagIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'labels' },
-  { name: 'Nhập kho', href: '/goods-receipts', icon: ShoppingCartIcon, roles: ['OWNER', 'WAREHOUSE'] },
-  { name: 'Tồn kho & Lô', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
-  { name: 'Điều chỉnh tồn', href: '/stock-adjustments', icon: SlidersHorizontalIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'adjustments' },
-  { name: 'Cảnh báo kho', href: '/alerts', icon: BellIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'alerts' },
-  { name: 'Báo cáo', href: '/reports', icon: BarChart3Icon, roles: ['OWNER'] },
-  { name: 'Nhật ký thao tác', href: '/audit-logs', icon: ShieldCheckIcon, roles: ['OWNER'] },
-  { name: 'Người dùng', href: '/users', icon: UsersIcon, roles: ['OWNER'] },
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Vận hành & Bán hàng',
+    items: [
+      { name: 'Tổng quan', href: '/dashboard', icon: LayoutDashboardIcon, roles: ['OWNER'] },
+      { name: 'Bán hàng (POS)', href: '/pos', icon: CreditCardIcon, roles: ['CASHIER'] },
+      { name: 'Ca làm việc', href: '/shifts', icon: FileTextIcon, roles: ['OWNER', 'CASHIER'] },
+      { name: 'Phê duyệt ca', href: '/shifts/pending', icon: ClipboardCheckIcon, roles: ['OWNER'], badgeKey: 'pendingShifts' },
+      { name: 'Ngoại lệ QR', href: '/qr-exceptions', icon: AlertTriangleIcon, roles: ['OWNER'], badgeKey: 'qrExceptions' },
+    ],
+  },
+  {
+    label: 'Hàng hóa & Kho',
+    items: [
+      { name: 'Danh mục', href: '/categories', icon: LayersIcon, roles: ['OWNER'] },
+      { name: 'Sản phẩm (SKU)', href: '/skus', icon: BoxIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
+      { name: 'Tem đổi giá', href: '/label-reprints', icon: TagIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'labels' },
+      { name: 'Nhập kho', href: '/goods-receipts', icon: PackagePlusIcon, roles: ['OWNER', 'WAREHOUSE'] },
+      { name: 'Tồn kho & Lô', href: '/inventory', icon: PackageIcon, roles: ['OWNER', 'CASHIER', 'WAREHOUSE'] },
+      { name: 'Điều chỉnh tồn', href: '/stock-adjustments', icon: SlidersHorizontalIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'adjustments' },
+      { name: 'Cảnh báo kho', href: '/alerts', icon: BellIcon, roles: ['OWNER', 'WAREHOUSE'], badgeKey: 'alerts' },
+    ],
+  },
+  {
+    label: 'Quản trị',
+    items: [
+      { name: 'Báo cáo', href: '/reports', icon: BarChart3Icon, roles: ['OWNER'] },
+      { name: 'Nhật ký thao tác', href: '/audit-logs', icon: ShieldCheckIcon, roles: ['OWNER'] },
+      { name: 'Người dùng', href: '/users', icon: UsersIcon, roles: ['OWNER'] },
+    ],
+  },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export const MainLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const { user, logout } = useAuthStore();
 
   const isOwner = !!user?.roles.includes('OWNER');
@@ -93,20 +124,29 @@ export const MainLayout = () => {
     } catch {
       // ignore if session already expired
     }
+    // Xóa sạch React Query cache để tránh rò rỉ dữ liệu giữa các ca/tài khoản dùng chung máy POS
+    queryClient.clear();
     logout();
     navigate('/login', { replace: true, state: null });
   };
 
-  const filteredNav = navigation.filter((item) =>
-    item.roles.some((role) => user?.roles.includes(role))
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.roles.some((role) => user?.roles.includes(role))),
+  })).filter((group) => group.items.length > 0);
+
+  const currentNav = ALL_NAV_ITEMS.find(
+    (item) =>
+      location.pathname === item.href ||
+      (item.href !== '/shifts' && location.pathname.startsWith(item.href + '/'))
   );
 
   return (
-    <div className="min-h-screen bg-surface-50">
+    <div className="min-h-screen bg-surface-50 text-surface-900">
       {/* Mobile overlay */}
       <div
         className={cn(
-          'no-print fixed inset-0 z-40 bg-black/50 transition-opacity lg:hidden',
+          'no-print fixed inset-0 z-40 bg-surface-900/40 transition-opacity lg:hidden',
           sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
         )}
         onClick={() => setSidebarOpen(false)}
@@ -116,15 +156,23 @@ export const MainLayout = () => {
       {/* Sidebar */}
       <aside
         className={cn(
-          'no-print fixed inset-y-0 left-0 z-50 flex flex-col w-64 border-r border-border-color bg-white transform transition-transform duration-200 lg:translate-x-0',
+          'no-print fixed inset-y-0 left-0 z-50 flex flex-col w-60 border-r border-surface-200 bg-white transform transition-transform duration-200 lg:translate-x-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
         aria-label="Sidebar"
       >
-        <div className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-border-color">
-          <h1 className="text-lg font-bold text-primary-600">TapHoa POS</h1>
+        <div className="flex h-14 shrink-0 items-center justify-between px-4 border-b border-surface-200">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-white">
+              <StoreIcon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="leading-tight">
+              <span className="block text-sm font-bold tracking-tight text-surface-900">TapHoa</span>
+              <span className="block text-[11px] font-medium text-surface-500">Quản lý bán lẻ</span>
+            </div>
+          </div>
           <button
-            className="lg:hidden p-2 rounded-md hover:bg-surface-100"
+            className="lg:hidden p-1.5 rounded-md text-surface-500 hover:bg-surface-100"
             onClick={() => setSidebarOpen(false)}
             aria-label="Đóng menu"
           >
@@ -132,56 +180,57 @@ export const MainLayout = () => {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-0.5" aria-label="Điều hướng chính">
-          {filteredNav.map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              location.pathname === item.href ||
-              (item.href !== '/shifts' && location.pathname.startsWith(item.href + '/'));
-            const count = item.badgeKey ? (badgeCounts[item.badgeKey] ?? 0) : 0;
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label="Điều hướng chính">
+          {visibleGroups.map((group) => (
+            <div key={group.label}>
+              <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-surface-400">
+                {group.label}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    location.pathname === item.href ||
+                    (item.href !== '/shifts' && location.pathname.startsWith(item.href + '/'));
+                  const count = item.badgeKey ? (badgeCounts[item.badgeKey] ?? 0) : 0;
 
-            return (
-              <NavLink
-                key={item.href}
-                to={item.href}
-                className={cn(
-                  'flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary-50 text-primary-700'
-                    : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
-                )}
-                onClick={() => setSidebarOpen(false)}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{item.name}</span>
-                </span>
-                {count > 0 && (
-                  <span className="ml-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-danger-600 px-1.5 text-[11px] font-bold text-white tabular-nums">
-                    {count > 99 ? '99+' : count}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+                  return (
+                    <NavLink
+                      key={item.href}
+                      to={item.href}
+                      className={cn(
+                        'relative flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'bg-primary-50 text-primary-700 font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-r before:bg-primary-600'
+                          : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
+                      )}
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary-600' : 'text-surface-400')}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{item.name}</span>
+                      </span>
+                      {count > 0 && (
+                        <span className="ml-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-danger-600 px-1.5 text-[11px] font-semibold text-white tabular-nums">
+                          {count > 99 ? '99+' : count}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="shrink-0 p-3 border-t border-border-color">
-          <div className="flex items-center gap-3 px-1 py-1.5">
-            <Avatar className="h-9 w-9">
-              <AvatarFallback className="text-sm font-medium">
-                {user?.fullName?.charAt(0) || 'U'}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{user?.fullName}</p>
-              <p className="text-xs text-surface-500 truncate">{formatRoles(user?.roles)}</p>
-            </div>
-          </div>
+        <div className="shrink-0 p-2.5 border-t border-surface-200">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="mt-2 w-full justify-start text-danger-600 border-danger-200 hover:bg-danger-50"
+            className="w-full justify-start text-surface-600 hover:text-danger-600 hover:bg-danger-50"
             onClick={handleLogout}
           >
             <LogOutIcon className="h-4 w-4 mr-2" />
@@ -191,45 +240,48 @@ export const MainLayout = () => {
       </aside>
 
       {/* Main content */}
-      <div className="lg:pl-64">
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border-color bg-white px-4 lg:px-6">
-          <button
-            className="lg:hidden p-2 rounded-md hover:bg-surface-100"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Mở menu"
-          >
-            <MenuIcon className="h-6 w-6" />
-          </button>
+      <div className="lg:pl-60">
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-surface-200 bg-white px-4 lg:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              className="lg:hidden p-1.5 rounded-md text-surface-600 hover:bg-surface-100"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Mở menu"
+            >
+              <MenuIcon className="h-5 w-5" />
+            </button>
+            <span className="text-sm font-semibold text-surface-800 truncate">
+              {currentNav?.name ?? 'TapHoa'}
+            </span>
+          </div>
 
-          <div className="flex-1 lg:flex-none" />
-
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
             <DropdownMenu open={userMenuOpen} onOpenChange={setUserMenuOpen}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-auto gap-2 px-2 py-1 rounded-lg">
-                  <Avatar className="h-9 w-9">
-                    <AvatarFallback className="text-sm font-medium">
+                <Button variant="ghost" className="relative h-9 gap-2 px-2 rounded-md">
+                  <Avatar className="h-7 w-7">
+                    <AvatarFallback className="bg-primary-50 text-primary-700 text-xs font-semibold">
                       {user?.fullName?.charAt(0) || 'U'}
                     </AvatarFallback>
                   </Avatar>
                   <span className="hidden sm:flex flex-col items-start leading-tight">
-                    <span className="text-sm font-medium text-surface-900 truncate max-w-[160px]">
+                    <span className="text-xs font-semibold text-surface-900 truncate max-w-[150px]">
                       {user?.fullName || user?.username}
                     </span>
-                    <span className="text-xs text-surface-500 truncate max-w-[160px]">
+                    <span className="text-[11px] text-surface-500 truncate max-w-[150px]">
                       {formatRoles(user?.roles)}
                     </span>
                   </span>
-                  <ChevronDownIcon className="h-4 w-4 opacity-50" />
+                  <ChevronDownIcon className="h-3.5 w-3.5 text-surface-400" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <div className="px-4 py-2 border-b border-border-color">
-                  <p className="text-sm font-medium">{user?.fullName}</p>
-                  <p className="text-xs text-surface-500">{user?.username}</p>
-                  <p className="text-xs text-primary-700 mt-1">{formatRoles(user?.roles)}</p>
+                <div className="px-3 py-2 border-b border-surface-200">
+                  <p className="text-sm font-semibold text-surface-900">{user?.fullName}</p>
+                  <p className="text-xs text-surface-500">@{user?.username}</p>
+                  <p className="text-xs font-medium text-primary-700 mt-1">{formatRoles(user?.roles)}</p>
                 </div>
-                <DropdownMenuItem onClick={handleLogout}>
+                <DropdownMenuItem onClick={handleLogout} className="text-danger-600 focus:text-danger-600">
                   <LogOutIcon className="mr-2 h-4 w-4" />
                   Đăng xuất
                 </DropdownMenuItem>
