@@ -10,6 +10,7 @@ declare(strict_types=1);
  *   C:\xampp\php\php.exe backend\tests\run_tests.php
  */
 
+if (PHP_SAPI !== 'cli') exit(2);
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 spl_autoload_register(function (string $class): void {
@@ -255,6 +256,13 @@ echo "\n=== 3. SPRINT 1: US-02, US-03, US-14 (CATALOG, CSV, GOODS RECEIPT) ===\n
 $skuFefoId = 0;
 $skuNoExpId = 0;
 $skuDiscId = 0;
+
+runTest('QA_validateSkuInputBeforeInsert', function () use ($skus) {
+    $valid = ['sku_name' => 'SKU QA', 'unit' => 'cai', 'category_id' => 1, 'price' => 1000];
+    foreach ([['price' => -500], ['sku_name' => '  '], ['unit' => ''], ['min_stock' => -1]] as $bad) {
+        expectApiError(fn() => $skus->create(array_replace($valid, $bad)), 400, 'VALIDATION_ERROR');
+    }
+});
 
 runTest('AC2_1_createSkuAndFindByCode', function () use ($skus, &$skuFefoId) {
     $s = $skus->create([

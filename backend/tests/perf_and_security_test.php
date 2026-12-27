@@ -10,9 +10,21 @@ $opts = getopt('', ['base::', 'user::', 'pass::', 'requests::']);
 $apiBase = rtrim((string)($opts['base'] ?? 'http://localhost/taphoa/api/v1'), '/');
 $username = (string)($opts['user'] ?? 'owner');
 $password = (string)($opts['pass'] ?? 'Owner@123');
-$totalRequests = max(10, (int)($opts['requests'] ?? 40));
+$totalRequests = min(80, max(10, (int)($opts['requests'] ?? 40)));
+if (PHP_SAPI !== 'cli' || !preg_match('~^https?://(?:localhost|127[.]0[.]0[.]1)(?::[0-9]+)?/taphoa/api/v1$~D', $apiBase)) {
+    exit(2);
+}
+if (!extension_loaded('curl')) {
+    fwrite(STDERR, "Can bat extension curl trong php.ini.\n");
+    exit(2);
+}
+$failed = 0;
 
-$cookieFile = sys_get_temp_dir() . '/taphoa_qa_cookie_' . uniqid() . '.txt';
+$cookieFile = tempnam(sys_get_temp_dir(), 'taphoa_qa_');
+if ($cookieFile === false) exit(2);
+register_shutdown_function(static function () use ($cookieFile): void {
+    if (is_file($cookieFile)) @unlink($cookieFile);
+});
 
 function httpReq(
     string $url,
@@ -57,17 +69,22 @@ echo "=== 1. KIEM THU BAO MAT ({$apiBase}) ===\n";
 
 // 1a. Chặn truy cập chưa đăng nhập
 $unauth = httpReq($apiBase . '/categories');
+if ($unauth['status'] !== 401) $failed++;
 echo sprintf("[%s] Chan /categories khi chua dang nhap -> HTTP %d\n", $unauth['status'] === 401 ? 'PASS' : 'FAIL', $unauth['status']);
 
 // 1b. Chặn Origin giả mạo localhost.evil.com
 $evilCors = httpReq($apiBase . '/health', 'GET', ['Origin: http://localhost.evil.com']);
 $leakedOrigin = $evilCors['headers']['access-control-allow-origin'] ?? '';
-echo sprintf("[%s] Chan CORS gia mao localhost.evil.com -> ACAO='%s'\n", $leakedOrigin === '' ? 'PASS' : 'FAIL', $leakedOrigin);
+if ($evilCors['status'] !== 200 || $leakedOrigin !== '') $failed++;
+echo sprintf("[%s] Chan CORS gia mao localhost.evil.com -> ACAO='%s'\n", $evilCors['status'] === 200 && $leakedOrigin === '' ? 'PASS' : 'FAIL', $leakedOrigin);
 
 // 1c. Kiểm tra Security Headers
-foreach (['x-content-type-options', 'x-frame-options', 'referrer-policy'] as $h) {
+foreach (['x-content-type-options' => 'nosniff', 'x-frame-options' => 'DENY',
+    'referrer-policy' => 'strict-origin-when-cross-origin',
+    'permissions-policy' => 'geolocation=(), microphone=()'] as $h => $expected) {
     $val = $evilCors['headers'][$h] ?? '';
-    echo sprintf("[%s] Header %-24s -> %s\n", $val !== '' ? 'PASS' : 'FAIL', $h, $val !== '' ? $val : 'THIEU');
+    if ($val !== $expected) $failed++;
+    printf("[%s] Header %s = %s\n", $val === $expected ? 'PASS' : 'FAIL', $h, $val ?: 'THIEU');
 }
 
 // 1d. Đăng nhập lấy cookie
@@ -86,59 +103,45 @@ if ($login['status'] !== 200) {
     exit(1);
 }
 
-// 1e. Kiểm tra tạo SKU giá âm (Bug #1)
-$negSku = httpReq(
-    $apiBase . '/skus',
-    'POST',
-    ['Content-Type: application/json'],
-    json_encode(['sku_name' => 'Test Negative', 'unit' => 'cai', 'category_id' => 1, 'price' => -500]) ?: '{}',
-    $cookieFile
-);
-echo sprintf("[%s] Chan tao SKU gia am (-500)       -> HTTP %d\n", $negSku['status'] === 400 ? 'PASS' : 'FAIL', $negSku['status']);
 
-echo "\n=== 2. DO HIEU NANG & CACHE (/skus & /categories, {$totalRequests} reqs) ===\n";
-
+// HTTP benchmark chỉ đọc sau khi đăng nhập. SKU có tồn động, dùng làm nhóm đối chứng.
 foreach (['/categories', '/skus?page=1&size=20'] as $ep) {
-    $latencies = [];
-    $hits = 0;
-    $misses = 0;
-    $firstEtag = '';
-
-    $wallStart = hrtime(true);
+    $ms = [];
+    $codes = [];
+    $cache = [];
+    $etag = '';
+    $start = hrtime(true);
     for ($i = 0; $i < $totalRequests; $i++) {
         $r = httpReq($apiBase . $ep, 'GET', [], null, $cookieFile);
-        $latencies[] = $r['ms'];
-        $xc = strtoupper($r['headers']['x-cache'] ?? '');
-        if ($xc === 'HIT') {
-            $hits++;
-        } elseif ($xc === 'MISS') {
-            $misses++;
-        }
-        if ($firstEtag === '' && !empty($r['headers']['etag'])) {
-            $firstEtag = $r['headers']['etag'];
-        }
+        $status = $r['status'];
+        $codes[$status] = ($codes[$status] ?? 0) + 1;
+        $payload = json_decode($r['body'], true);
+        if ($status !== 200 || !is_array($payload['items'] ?? null)) continue;
+        $ms[] = $r['ms'];
+        $state = strtoupper($r['headers']['x-cache'] ?? 'NONE');
+        $cache[$state] = ($cache[$state] ?? 0) + 1;
+        $etag = $r['headers']['etag'] ?? '';
     }
-    $wallSec = max(0.001, (hrtime(true) - $wallStart) / 1e9);
-
-    sort($latencies);
-    $avg = array_sum($latencies) / count($latencies);
-    $p95 = $latencies[(int)floor(0.95 * (count($latencies) - 1))];
-
-    // Test ETag 304 Not Modified
-    $etagRes = $firstEtag !== ''
-        ? httpReq($apiBase . $ep, 'GET', ["If-None-Match: {$firstEtag}"], null, $cookieFile)
-        : ['status' => 0];
-
-    echo sprintf(
-        "%-22s | RPS: %6.1f | Avg: %6.2f ms | P95: %6.2f ms | HIT/MISS: %d/%d | ETag 304: %s\n",
-        $ep,
-        $totalRequests / $wallSec,
-        $avg,
-        $p95,
-        $hits,
-        $misses,
-        $etagRes['status'] === 304 ? 'PASS' : 'FAIL(' . $etagRes['status'] . ')'
-    );
+    $elapsed = max(0.001, (hrtime(true) - $start) / 1e9);
+    $n = count($ms);
+    sort($ms);
+    $ok = $n === $totalRequests;
+    $conditional = 'N/A';
+    if ($ep === '/categories') {
+        $conditional = $etag !== '' ? httpReq($apiBase . $ep, 'GET', ['If-None-Match: ' . $etag], null, $cookieFile)['status'] : 0;
+        $off = ($cache['BYPASS'] ?? 0) === $totalRequests;
+        $warm = ($cache['HIT'] ?? 0) === $totalRequests - 1 && ($cache['MISS'] ?? 0) === 1;
+        $hot = ($cache['HIT'] ?? 0) === $totalRequests;
+        $ok = $ok && $conditional === 304 && ($off || $warm || $hot);
+    }
+    if (!$ok) $failed++;
+    echo json_encode([
+        'endpoint' => $ep, 'valid' => $n, 'requested' => $totalRequests,
+        'http' => $codes, 'cache' => $cache, 'etag_status' => $conditional,
+        'rps' => round($n / $elapsed, 2),
+        'avg_ms' => $n ? round(array_sum($ms) / $n, 2) : null,
+        'p95_ms' => $n ? round($ms[(int)ceil(0.95 * $n) - 1], 2) : null,
+        'result' => $ok ? 'PASS' : 'FAIL'
+    ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
 }
-
-@unlink($cookieFile);
+exit($failed ? 1 : 0);

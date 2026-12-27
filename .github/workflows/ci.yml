@@ -55,7 +55,7 @@ jobs:
           php database/migrate.php --fresh
           php database/seed_demo.php
 
-      - name: 3. Chạy bộ kiểm thử Backend (35 test AC + PoC-1 + AC15.1)
+      - name: 3. Chạy bộ kiểm thử Backend (44 test AC + PoC-1 + AC15.1)
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: 3306

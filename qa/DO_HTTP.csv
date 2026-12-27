@@ -1,0 +1,5 @@
+﻿Thời điểm,Máy và môi trường,Số SKU,API,CACHE_ENABLED,Số lượt dự kiến,Hợp lệ,Lỗi,RPS,Trung bình ms,P95 ms,HIT,MISS,BYPASS,ETag HTTP,Tình trạng
+,,,/categories,false,40,,,,,,,,,,Chưa chạy
+,,,/categories,true,40,,,,,,,,,,Chưa chạy
+,,,/skus?page=1&size=20,false,40,,,,,,,,,,Chưa chạy
+,,,/skus?page=1&size=20,true,40,,,,,,,,,,Chưa chạy
